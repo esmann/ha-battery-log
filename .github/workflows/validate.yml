@@ -1,0 +1,37 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1" # weekly: catches HA/HACS rule changes
+
+jobs:
+  hassfest:
+    name: Hassfest (Home Assistant manifest/translations/services)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  tests:
+    name: Tests (Home Assistant + pytest-homeassistant)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build test image
+        run: docker build -f tests/Dockerfile -t battery-log-test .
+      - name: Run tests
+        run: docker run --rm -v "$PWD:/work" battery-log-test -v
+
+  hacs:
+    name: HACS validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # "brands" only matters for the HACS default store; this integration
+          # ships its own icon in custom_components/battery_log/brand/.
+          ignore: brands

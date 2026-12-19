@@ -1,0 +1,2 @@
+# Official Home Assistant test harness; its version must match the HA version tested against.
+pytest-homeassistant==2026.12.2

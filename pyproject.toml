@@ -1,0 +1,12 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Let Home Assistant install its httpx alias before respx is imported.
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
+filterwarnings = [
+  # Noise from Home Assistant's own http component, not from this integration
+  "ignore:Inheritance class HomeAssistantApplication:DeprecationWarning",
+  "ignore:It is recommended to use web\\.:UserWarning",
+]

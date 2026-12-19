@@ -1,0 +1,10 @@
+{
+  "name": "Battery Notes device library",
+  "author": "Andrew Jackson and Battery Notes contributors",
+  "repository": "https://github.com/andrew-codechimp/HA-Battery-Notes",
+  "license": "MIT",
+  "commit": "a3ed91ced6ae13b6085f7c0c1d32c38fc091d3b3",
+  "commit_date": "2026-12-14T12:37:45Z",
+  "fetched_at": "2026-12-15T20:45:06+00:00",
+  "device_count": 2416
+}

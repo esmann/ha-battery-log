@@ -1,0 +1,78 @@
+record_replacement:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+    timestamp:
+      required: false
+      example: "2026-12-01 10:00"
+      selector:
+        datetime: {}
+    note:
+      required: false
+      selector:
+        text: {}
+
+delete_replacement:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+    replacement_id:
+      required: true
+      selector:
+        text: {}
+
+undo_last:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+
+set_device_config:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+    low_threshold:
+      selector:
+        number: {min: 0, max: 100, unit_of_measurement: "%", mode: box}
+    dead_grace_min:
+      selector:
+        number: {min: 0, max: 10080, unit_of_measurement: min, mode: box}
+    battery_type:
+      example: CR2032
+      selector:
+        text: {}
+    battery_qty:
+      selector:
+        number: {min: 1, max: 99, mode: box}
+    voltage_min:
+      selector:
+        number: {min: 0, max: 20, step: 0.01, unit_of_measurement: V, mode: box}
+    voltage_max:
+      selector:
+        number: {min: 0, max: 20, step: 0.01, unit_of_measurement: V, mode: box}
+    primary_entity:
+      selector:
+        entity: {}
+
+migrate_history:
+  fields:
+    from_device_id:
+      required: true
+      selector:
+        text: {}
+    to_device_id:
+      required: true
+      selector:
+        device: {}
+    mode:
+      default: merge
+      selector:
+        select:
+          options: [merge, replace]

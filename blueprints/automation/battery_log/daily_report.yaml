@@ -1,0 +1,117 @@
+blueprint:
+  name: Battery Log – daily battery report
+  description: >-
+    Sends a daily list of dead and low batteries, grouped by area, with a
+    shopping list of the batteries you need. Skipped when everything is fine.
+    Add any number of notification actions; they can use the variables
+    `title` and `message`.
+  domain: automation
+  source_url: https://github.com/esmann/ha-battery-log/blob/main/blueprints/automation/battery_log/daily_report.yaml
+  homeassistant:
+    min_version: "2026.12.0"
+  input:
+    report_time:
+      name: Time of day
+      default: "09:00:00"
+      selector:
+        time: {}
+    dead_sensor:
+      name: Dead batteries sensor
+      default: sensor.battery_log_dead
+      selector:
+        entity:
+          filter:
+            - integration: battery_log
+              domain: sensor
+    low_sensor:
+      name: Low batteries sensor
+      default: sensor.battery_log_low
+      selector:
+        entity:
+          filter:
+            - integration: battery_log
+              domain: sensor
+    shopping_sensor:
+      name: Shopping list sensor
+      default: sensor.battery_log_shopping_list
+      selector:
+        entity:
+          filter:
+            - integration: battery_log
+              domain: sensor
+    skip_if_empty:
+      name: Skip when nothing to report
+      default: true
+      selector:
+        boolean: {}
+    include_shopping_list:
+      name: Include shopping list
+      default: true
+      selector:
+        boolean: {}
+    persistent_notification:
+      name: Create a persistent notification
+      default: true
+      selector:
+        boolean: {}
+    notify_actions:
+      name: Notification actions
+      description: >-
+        e.g. notify.mobile_app_phone / telegram / email. Use
+        "{{ title }}" and "{{ message }}" in the data.
+      default: []
+      selector:
+        action: {}
+
+mode: single
+
+triggers:
+  - trigger: time
+    at: !input report_time
+
+variables:
+  dead_sensor: !input dead_sensor
+  low_sensor: !input low_sensor
+  shopping_sensor: !input shopping_sensor
+  skip_if_empty: !input skip_if_empty
+  include_shopping_list: !input include_shopping_list
+  persistent: !input persistent_notification
+  dead: "{{ state_attr(dead_sensor, 'devices') or [] }}"
+  low: "{{ state_attr(low_sensor, 'devices') or [] }}"
+  shopping: "{{ state_attr(shopping_sensor, 'summary') or '' }}"
+  title: "🔋 {{ dead | count }} dead, {{ low | count }} low"
+  message: |-
+    {%- set areas = (dead + low) | map(attribute='area') | unique | sort | list -%}
+    {%- set ns = namespace(lines=[]) -%}
+    {%- for a in areas -%}
+      {%- set ns.lines = ns.lines + [a] -%}
+      {%- for d in dead if d.area == a -%}
+        {%- set bt = ' (' ~ (d.battery_qty or 1) ~ '× ' ~ d.battery_type ~ ')' if d.battery_type else '' -%}
+        {%- set ago = relative_time(as_datetime(d.since)) if d.since else '?' -%}
+        {%- set ns.lines = ns.lines + ['  • ' ~ d.name ~ ' — dead for ' ~ ago ~ bt] -%}
+      {%- endfor -%}
+      {%- for d in low if d.area == a -%}
+        {%- set bt = ' (' ~ (d.battery_qty or 1) ~ '× ' ~ d.battery_type ~ ')' if d.battery_type else '' -%}
+        {%- set ns.lines = ns.lines + ['  • ' ~ d.name ~ ' — ' ~ d.display ~ bt] -%}
+      {%- endfor -%}
+    {%- endfor -%}
+    {%- if include_shopping_list and shopping -%}
+      {%- set ns.lines = ns.lines + ['', 'Need: ' ~ shopping] -%}
+    {%- endif -%}
+    {{ ns.lines | join('\n') if ns.lines else 'All batteries are fine.' }}
+
+conditions:
+  - condition: template
+    value_template: "{{ not skip_if_empty or (dead | count) + (low | count) > 0 }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ persistent }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: battery_log_daily_report
+          title: "{{ title }}"
+          message: "{{ message }}"
+  - sequence: !input notify_actions

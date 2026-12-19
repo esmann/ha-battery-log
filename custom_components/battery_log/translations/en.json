@@ -1,0 +1,114 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Battery Log",
+        "description": "Track battery levels, dead devices and battery-change history for every battery-powered device."
+      }
+    },
+    "abort": {
+      "already_configured": "Battery Log is already set up.",
+      "single_instance_allowed": "Battery Log is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Battery Log options",
+        "data": {
+          "low_threshold": "Low battery threshold",
+          "dead_grace_min": "Dead after unavailable for",
+          "create_repairs": "Create a Repairs entry for each dead device",
+          "exclude_devices": "Excluded devices",
+          "exclude_label": "Exclude devices with this label",
+          "use_battery_library": "Suggest battery types from the Battery Notes library"
+        },
+        "data_description": {
+          "low_threshold": "Default for all devices; can be overridden per device from the card.",
+          "dead_grace_min": "Minutes a battery entity must be unavailable before the device counts as dead.",
+          "exclude_label": "Label name, e.g. battery_log_exclude. Leave empty to disable.",
+          "use_battery_library": "Uses a bundled copy of the community device library from Battery Notes by Andrew Jackson (MIT). A battery type you enter yourself always wins."
+        }
+      }
+    }
+  },
+  "issues": {
+    "device_dead": {
+      "title": "Battery dead: {name}",
+      "description": "{name} ({area}) has been unavailable longer than the grace period. Replace the battery and press **Battery replaced** on the device or in the Battery Log card."
+    },
+    "migrate_ieee": {
+      "title": "Move battery history to {to_name}?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Move battery history",
+            "description": "**{to_name}** has the same Zigbee address as **{from_name}**, which has {count} recorded battery changes. Move that history to the new device?",
+            "data": {"action": "Action"}
+          }
+        },
+        "abort": {"not_loaded": "Battery Log is not loaded."}
+      }
+    },
+    "migrate_pick": {
+      "title": "New battery device: {to_name}",
+      "fix_flow": {
+        "step": {
+          "pick": {
+            "title": "Is this a replacement for an old device?",
+            "description": "**{to_name}** is new. If it replaces a removed device, pick it to carry over its battery history.",
+            "data": {"source": "Previous device"}
+          }
+        },
+        "abort": {"not_loaded": "Battery Log is not loaded."}
+      }
+    }
+  },
+  "services": {
+    "record_replacement": {
+      "name": "Record battery replacement",
+      "description": "Record a battery change, now or at a past date.",
+      "fields": {
+        "device_id": {"name": "Device", "description": "The battery device."},
+        "timestamp": {"name": "When", "description": "Defaults to now. Naive times are local."},
+        "note": {"name": "Note", "description": "Optional note."}
+      }
+    },
+    "delete_replacement": {
+      "name": "Delete battery replacement",
+      "description": "Delete one entry from a device's battery history.",
+      "fields": {
+        "device_id": {"name": "Device", "description": "The battery device."},
+        "replacement_id": {"name": "Entry ID", "description": "ID of the history entry."}
+      }
+    },
+    "undo_last": {
+      "name": "Undo last replacement",
+      "description": "Remove the newest entry from a device's battery history.",
+      "fields": {"device_id": {"name": "Device", "description": "The battery device."}}
+    },
+    "set_device_config": {
+      "name": "Set device battery settings",
+      "description": "Per-device overrides. Leave a field out to keep it; send null to reset to default.",
+      "fields": {
+        "device_id": {"name": "Device", "description": "The battery device."},
+        "low_threshold": {"name": "Low threshold", "description": "Override the global low threshold."},
+        "dead_grace_min": {"name": "Dead grace period", "description": "Override the global grace period."},
+        "battery_type": {"name": "Battery type", "description": "e.g. CR2032, AAA."},
+        "battery_qty": {"name": "Battery quantity", "description": "How many cells the device takes."},
+        "voltage_min": {"name": "Empty voltage", "description": "Voltage-only devices: voltage at 0 %."},
+        "voltage_max": {"name": "Full voltage", "description": "Voltage-only devices: voltage at 100 %."},
+        "primary_entity": {"name": "Primary battery entity", "description": "Which battery entity to read if the device has several."}
+      }
+    },
+    "migrate_history": {
+      "name": "Migrate battery history",
+      "description": "Move battery history from an old (or orphaned) device to another device.",
+      "fields": {
+        "from_device_id": {"name": "From device ID", "description": "Device ID of the old device (may no longer exist)."},
+        "to_device_id": {"name": "To device", "description": "The device that should receive the history."},
+        "mode": {"name": "Mode", "description": "merge keeps existing entries on the target; replace overwrites them."}
+      }
+    }
+  }
+}
