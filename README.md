@@ -10,7 +10,7 @@ Keep track of every battery in your home:
 - **A "Battery replaced" button** per device, plus add-a-past-date, undo and delete
 - **Battery type suggestions** (e.g. 2× CR2450) from the community
   [Battery Notes](https://github.com/andrew-codechimp/HA-Battery-Notes) device library
-- **A dashboard card** with dead and low lists and a box per device (history on hover, details on click)
+- **A dashboard card** with dead, low and unknown lists and a box per device (history on hover, details on click)
 - **A daily report** blueprint: grouped by area, with a battery shopping list, sent to any notifier
 - **Repairs entries** for dead devices, and **history migration** when a device is re-paired (e.g. ZHA → Zigbee2MQTT)
 
@@ -28,15 +28,14 @@ existing HACS install is taken over automatically.
 
 Or step by step:
 
-1. **First time only: connect GitHub.** The Marketplace sets itself up, but adding
-   a custom repository needs a GitHub connection: **Settings → Devices & services →
-   Marketplace → ⋮ → Reconfigure** ("Connect GitHub"), then enter the code it shows
-   on github.com. It only reads public information. You'll also be asked once to
-   accept a warning about installing custom code.
-2. Open the Marketplace's **custom repositories**
+1. Open **Settings → Marketplace** (an admin account is needed; it isn't listed
+   under Devices & services).
+2. **⋮ → Custom repositories**
    ([![Open Marketplace custom repositories.](https://my.home-assistant.io/badges/marketplace_repositories.svg)](https://my.home-assistant.io/redirect/marketplace_repositories/))
    and add `https://github.com/esmann/ha-battery-log` with type **Integration**.
-3. Open **Battery Log** in the Marketplace → **Download**
+   The first time, you're asked to **connect GitHub** (enter a code on github.com;
+   it only reads public information) and to accept a warning about community code.
+3. Open **Battery Log** in the Marketplace → **Install**
 4. **Restart Home Assistant**
 5. Add the integration:
 
@@ -63,11 +62,15 @@ type: custom:battery-log-card
 title: Batteries
 # show_dead: true
 # show_low: true
+# show_unknown: true   # batteries with the "?" icon (no level known)
 # show_devices: true
 # group_by_area: false
 # sort: area   # area | name | level | last_replaced | next_predicted
 # areas: [kitchen, hallway]   # area IDs (names work too)
 ```
+
+A device can be listed under both **Low** and **Unknown**: when its level isn't
+known but one of its separate low-battery sensors (on/off) is on.
 
 It works best full-width: a view of type *Panel*, or a section spanning all
 columns.
@@ -158,10 +161,12 @@ Actions: `battery_log.record_replacement` (optional past `timestamp`),
    entities, its Repairs entries and the history file. Your other devices are
    never modified.
 3. Remove the Battery Log cards and the report automation.
-4. **Marketplace → Battery Log → Remove**, then restart.
+4. When you delete it in step 2, Home Assistant asks **"Also uninstall Battery
+   Log?"**: choose **Uninstall** and restart. (Or later: **Settings → Marketplace →
+   Battery Log → Uninstall**.)
 
-Delete the integration (step 2) before removing it in the Marketplace; otherwise
-the cleanup can't run.
+Delete the integration (step 2) before uninstalling the files; otherwise the
+cleanup can't run.
 
 Past entity states stay in the recorder database until it purges them. To remove
 them sooner, use `recorder.purge_entities` with the exact entity IDs.

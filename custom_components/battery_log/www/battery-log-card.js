@@ -52,10 +52,24 @@ function levelColor(v) {
   return "var(--success-color, #43a047)";
 }
 
+/* No level to show (the "?" battery icon): state unknown/missing/not a number,
+ * unavailable but not dead yet, or a voltage sensor without a voltage range. */
+function isUnknown(v) {
+  return !v.dead && v.kind !== "binary" && v.level == null;
+}
+
+function unknownReason(v) {
+  if (v.state == null) return "no state";
+  if (v.state === "unavailable") return `unavailable for ${fmtDuration(v.unavailable_since)}`;
+  if (v.state === "unknown") return "unknown";
+  if (v.kind === "voltage" && v.voltage != null) return `${v.voltage.toFixed(2)} V · no range set`;
+  return v.display;
+}
+
 function batteryIcon(v) {
   if (v.dead) return "mdi:battery-off-outline";
   if (v.kind === "binary") return v.low ? "mdi:battery-alert" : "mdi:battery";
-  if (v.level == null) return "mdi:battery-unknown";
+  if (isUnknown(v)) return "mdi:battery-unknown";
   const step = Math.max(10, Math.min(100, Math.round(v.level / 10) * 10));
   return step === 100 ? "mdi:battery" : `mdi:battery-${step}`;
 }
@@ -177,8 +191,9 @@ class BatteryLogCard extends HTMLElement {
     const devices = this._devices();
     const dead = devices.filter((d) => d.dead);
     const low = devices.filter((d) => d.low).sort((a, b) => (a.level ?? -1) - (b.level ?? -1));
+    const unknown = devices.filter(isUnknown).sort((a, b) => a.name.localeCompare(b.name));
     root.getElementById("summary").textContent =
-      `${devices.length} devices · ${dead.length} dead · ${low.length} low`;
+      `${devices.length} devices · ${dead.length} dead · ${low.length} low · ${unknown.length} unknown`;
 
     const parts = [];
     if (this._config.show_dead) {
@@ -188,6 +203,10 @@ class BatteryLogCard extends HTMLElement {
     if (this._config.show_low) {
       parts.push(this._section("Low", "low", low, (d) =>
         `<span class="pill low">${esc(d.display)}</span>`));
+    }
+    if (this._config.show_unknown) {
+      parts.push(this._section("Unknown", "unknown", unknown, (d) =>
+        `<span class="pill unknown">${esc(unknownReason(d))}</span>`));
     }
     if (this._config.show_devices) parts.push(this._grid(devices));
     const shop = this._data.shopping_list || {};
@@ -431,6 +450,7 @@ const STYLE = `
   .section-title { font-weight: 600; margin: 8px 0 4px; display:flex; gap:6px; align-items:center; }
   .section-title.dead { color: var(--error-color, #db4437); }
   .section-title.low { color: var(--warning-color, #ffa600); }
+  .section-title.unknown { color: var(--secondary-text-color); }
   .count { font-size: 12px; background: var(--secondary-background-color); color: var(--primary-text-color); border-radius: 10px; padding: 0 8px; }
   .row { display:flex; align-items:center; gap:10px; padding:6px 4px; border-radius:8px; cursor:pointer; font-size:14px; flex-wrap: wrap; }
   .row:hover { background: var(--secondary-background-color); }
@@ -438,6 +458,7 @@ const STYLE = `
   .pill { margin-left:auto; font-size:12px; border-radius: 10px; padding: 1px 8px; color: #fff; }
   .pill.dead { background: var(--error-color, #db4437); }
   .pill.low { background: var(--warning-color, #ffa600); }
+  .pill.unknown { background: var(--disabled-text-color, #9e9e9e); }
   .area-title { grid-column: 1 / -1; font-weight:600; margin: 8px 0 0; color: var(--secondary-text-color); text-transform: uppercase; font-size: 12px; letter-spacing: .05em; }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
   .box { position:relative; border:1px solid var(--divider-color); border-radius:12px; padding:12px; cursor:pointer; display:flex; flex-direction:column; gap:8px; background: var(--card-background-color); }
@@ -497,6 +518,7 @@ const DEFAULTS = {
   title: "Batteries",
   show_dead: true,
   show_low: true,
+  show_unknown: true,
   show_devices: true,
   group_by_area: false,
   sort: "area",
@@ -518,6 +540,7 @@ const EDITOR_SCHEMA = [
     schema: [
       { name: "show_dead", selector: { boolean: {} } },
       { name: "show_low", selector: { boolean: {} } },
+      { name: "show_unknown", selector: { boolean: {} } },
       { name: "show_devices", selector: { boolean: {} } },
       { name: "group_by_area", selector: { boolean: {} } },
     ],
@@ -530,6 +553,7 @@ const EDITOR_LABELS = {
   title: "Title",
   show_dead: "Show dead batteries",
   show_low: "Show low batteries",
+  show_unknown: "Show batteries with unknown level",
   show_devices: "Show all devices",
   group_by_area: "Group devices by area",
   sort: "Sort devices by",
@@ -617,7 +641,7 @@ if (!customElements.get("battery-log-card")) {
   window.customCards.push({
     type: "battery-log-card",
     name: "Battery Log",
-    description: "Dead / low batteries and battery-change history per device.",
+    description: "Dead / low / unknown batteries and battery-change history per device.",
     preview: true,
     documentationURL: "https://github.com/esmann/ha-battery-log",
   });
