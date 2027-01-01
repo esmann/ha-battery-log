@@ -380,7 +380,7 @@ class BatteryLogCard extends HTMLElement {
         <div><div class="name">${esc(d.name)}</div><div class="muted small">${esc(d.area)} · ${esc(d.primary_entity)}</div></div>
         <button class="icon" data-close>✕</button>
       </div>
-      ${d.ignored ? `<div class="hint">This device is ignored: it is left out of the lists, totals, shopping list and Repairs.</div>` : ""}
+      <div class="hint" id="dlg-ignored-hint" hidden>This device is ignored: it is left out of the lists, totals, shopping list and Repairs.</div>
       <div id="dlg-live"></div>
       <h4 id="rec-title"></h4>
       <datalist id="brand-list">${(this._data.brands || []).map((b) => `<option value="${esc(b)}"></option>`).join("")}</datalist>
@@ -411,7 +411,7 @@ class BatteryLogCard extends HTMLElement {
       </div>
       ${d.library_battery_type ? `<div class="hint">${c.battery_type ? "Your battery type overrides the library suggestion" : "Suggested by the Battery Notes library"} (${d.library_battery_qty || 1}× ${esc(d.library_battery_type)}, matched “${esc(d.library_model)}”). Leave the field empty to use it.</div>` : ""}
       <div class="form-row end">
-        <button data-ignore="${d.ignored ? "0" : "1"}" title="${d.ignored ? "Show this device in the lists again" : "Hide this device from the lists, totals, shopping list and Repairs"}">${d.ignored ? "Unignore device" : "Ignore device"}</button>
+        <button id="dlg-ignore" data-ignore></button>
         <button data-save>Save settings</button>
       </div>
       ${orphans.length ? `
@@ -481,6 +481,7 @@ class BatteryLogCard extends HTMLElement {
       live.innerHTML = `<div class="empty">Device is no longer tracked.</div>`;
       return;
     }
+    this._renderDialogIgnored(d);
     const lang = this._lang;
     const hist = [...(d.replacements || [])].reverse();
     live.innerHTML = `
@@ -499,6 +500,21 @@ class BatteryLogCard extends HTMLElement {
           <button class="icon" title="Edit" data-edit="${esc(r.id)}">✎</button>
           <button class="icon" title="Delete" data-del="${esc(r.id)}">🗑</button></li>`;
       }).join("")}</ul>` : `<div class="none">No changes recorded yet.</div>`}`;
+  }
+
+  /* Ignore button and hint follow live updates (another client or an automation may
+   * change it while the dialog is open). Form inputs are left alone. */
+  _renderDialogIgnored(d) {
+    const root = this.shadowRoot;
+    const btn = root.getElementById("dlg-ignore");
+    const hint = root.getElementById("dlg-ignored-hint");
+    if (!btn || !hint) return;
+    hint.hidden = !d.ignored;
+    btn.dataset.ignore = d.ignored ? "0" : "1";
+    btn.textContent = d.ignored ? "Unignore device" : "Ignore device";
+    btn.title = d.ignored
+      ? "Show this device in the lists again"
+      : "Hide this device from the lists, totals, shopping list and Repairs";
   }
 
   async _saveRecordForm(id) {

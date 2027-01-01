@@ -20,6 +20,8 @@
   fixing a spelling takes effect right away.
 - Fix: an ignored device no longer gets a Repairs offer to move history to it;
   an open offer is withdrawn when it is ignored and comes back when unignored.
+- Fix: the card's device dialog updates its Ignore/Unignore button when the
+  device is (un)ignored elsewhere while the dialog is open.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new
