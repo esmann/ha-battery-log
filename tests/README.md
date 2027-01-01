@@ -18,6 +18,7 @@ bump `HA_VERSION` in `tests/Dockerfile` and `pytest-homeassistant` in
 | `test_init.py` | discovery, battery kinds, low threshold, voltage range, entities, library suggestion, exclusion |
 | `test_history.py` | button, services, local-time timestamps, average and prediction, undo/delete, shopping list, persistence |
 | `test_start_level.py` | brand, starting level from the sensor or typed in, editing entries, brand list, old history |
+| `test_ignore.py` | ignoring a device: totals, shopping list, Repairs, persistence, card API |
 | `test_dead.py` | grace period, Repairs issue, recovery |
 | `test_migration.py` | IEEE normalisation, ZHA→Z2M move, ignore, pick flow for non-Zigbee devices |
 | `test_config_flow.py` | setup, YAML import, options, removal leaves nothing behind |

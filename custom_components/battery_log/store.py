@@ -40,6 +40,7 @@ def _empty_record() -> dict[str, Any]:
         "ieee": None,
         "orphaned_at": None,
         "migration_dismissed": False,
+        "ignored": False,  # still tracked, but left out of lists, totals and Repairs
         "config": {key: None for key in DEVICE_CONFIG_KEYS},
         "replacements": [],
     }
@@ -189,6 +190,12 @@ class BatteryLogStore:
             if key in DEVICE_CONFIG_KEYS:
                 rec["config"][key] = value
         self.save()
+
+    def set_ignored(self, device_id: str, ignored: bool) -> None:
+        rec, _ = self.ensure(device_id)
+        if rec["ignored"] != ignored:
+            rec["ignored"] = ignored
+            self.save()
 
     # ----- migration -----------------------------------------------------
 

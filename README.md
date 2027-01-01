@@ -137,6 +137,12 @@ Nothing is sent when everything is fine (this can be turned off).
 Per-device overrides are set in the card's device dialog or with
 `battery_log.set_device_config`.
 
+To stop hearing about a device without removing it, press **Ignore device** in
+its dialog on the card (or call `battery_log.set_ignored`). An ignored device is
+still tracked and keeps its history and its own entities, but it is left out of
+the summary sensors, the shopping list and Repairs. The card shows it only in an
+**Ignored** list at the bottom, with an **Unignore** button.
+
 ## Entities, events and actions
 
 Per battery device (shown on the device's own page):
@@ -157,7 +163,7 @@ Event `battery_log_replaced` (`device_id`, `ts`, `source`, `note`, `brand`,
 Actions: `battery_log.record_replacement` (optional past `timestamp`, `brand`,
 `start_level`), `update_replacement` (change the time, brand, battery type,
 starting level or note of one entry), `delete_replacement`, `undo_last`,
-`set_device_config` and `migrate_history`.
+`set_device_config`, `set_ignored` and `migrate_history`.
 
 ## Zigbee2MQTT and ZHA tips
 

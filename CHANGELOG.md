@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Ignore a device from the card's device dialog or with the new
+  `battery_log.set_ignored` action. An ignored device stays tracked, but it is
+  left out of the dead/low lists and sensors, the shopping list and Repairs. The
+  card shows it only in an "Ignored" list at the bottom, where it can be
+  unignored.
 
 ## 0.3.0 — 2027-01-01
 - Battery changes record the battery **brand** and the **starting level** (the
