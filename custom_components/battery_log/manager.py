@@ -735,6 +735,8 @@ class BatteryLogManager:
 
     @callback
     def migrate(self, from_id: str, to_id: str, replace: bool = False) -> int:
+        if from_id == to_id:
+            raise ValueError("Cannot migrate a device's history to itself")
         if self.store.get(from_id) is None:
             raise KeyError(from_id)
         self._require(to_id)

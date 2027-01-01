@@ -201,6 +201,9 @@ class BatteryLogStore:
 
     def migrate(self, from_id: str, to_id: str, replace: bool = False) -> int:
         """Move history + config from one record to another. Returns #entries moved."""
+        if from_id == to_id:
+            # src and dst would be the same record: clearing src would erase the history
+            raise ValueError("Cannot migrate a device's history to itself")
         src = self.get(from_id)
         if src is None:
             return 0

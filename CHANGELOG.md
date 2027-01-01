@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Fix: `battery_log.migrate_history` with the same device as source and target
+  no longer erases that device's history; it is rejected.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new

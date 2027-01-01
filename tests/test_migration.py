@@ -7,6 +7,7 @@ from pytest_homeassistant.common import async_fire_time_changed
 from pytest_homeassistant.components.repairs import process_repair_fix_flow, start_repair_fix_flow
 
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 
 from custom_components.battery_log.const import DOMAIN
@@ -110,3 +111,19 @@ async def test_device_without_history_is_forgotten(hass, freezer, add_device, se
     await _settle(hass, freezer)
     assert entry.runtime_data.store.get(dev.device_id) is None
     assert entry.runtime_data.orphans() == []
+
+
+async def test_migrate_to_itself_is_rejected(hass, add_device, setup_integration) -> None:
+    dev = add_device("Door")
+    entry = await setup_integration()
+    await hass.services.async_call(DOMAIN, "record_replacement", {"device_id": dev.device_id}, blocking=True)
+    for mode in ("merge", "replace"):
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN, "migrate_history",
+                {"from_device_id": dev.device_id, "to_device_id": dev.device_id, "mode": mode},
+                blocking=True,
+            )
+    with pytest.raises(ValueError):
+        entry.runtime_data.store.migrate(dev.device_id, dev.device_id, replace=True)
+    assert view(entry, dev.device_id)["replacement_count"] == 1

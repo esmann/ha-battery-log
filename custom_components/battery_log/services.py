@@ -149,6 +149,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         m.set_ignored(call.data["device_id"], call.data["ignored"])
 
     def migrate(m: BatteryLogManager, call: ServiceCall):
+        if call.data["from_device_id"] == call.data["to_device_id"]:
+            raise ServiceValidationError("The source and target device must be different")
         moved = m.migrate(
             call.data["from_device_id"], call.data["to_device_id"], call.data["mode"] == "replace"
         )
