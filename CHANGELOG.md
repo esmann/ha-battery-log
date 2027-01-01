@@ -3,6 +3,8 @@
 ## Unreleased
 - Fix: `battery_log.migrate_history` with the same device as source and target
   no longer erases that device's history; it is rejected.
+- Fix: the card's *Undo* removes the battery change just recorded, not the
+  newest one by date (which could be a future-dated entry).
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new

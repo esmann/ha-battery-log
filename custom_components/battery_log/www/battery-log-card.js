@@ -152,8 +152,8 @@ class BatteryLogCard extends HTMLElement {
     });
   }
 
-  _call(service, data) {
-    return this._hass.callService("battery_log", service, data).catch((err) => {
+  _call(service, data, returnResponse = false) {
+    return this._hass.callService("battery_log", service, data, undefined, true, returnResponse).catch((err) => {
       this._toast(`Error: ${err.message || err}`);
       throw err;
     });
@@ -351,14 +351,16 @@ class BatteryLogCard extends HTMLElement {
     if (open) this._openDialog(open.dataset.open);
   }
 
-  _toast(text, undoDevice) {
+  /* undo: { device_id, replacement_id } of the entry just recorded. Undo deletes that
+   * exact entry, not the newest by time (history may hold a later, future-dated one). */
+  _toast(text, undo) {
     const t = this.shadowRoot.getElementById("toast");
-    t.innerHTML = `<span>${esc(text)}</span>${undoDevice ? `<button data-undo="${esc(undoDevice)}">Undo</button>` : ""}`;
+    t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-undo>Undo</button>` : ""}`;
     t.hidden = false;
     const btn = t.querySelector("[data-undo]");
     if (btn) btn.onclick = async () => {
       t.hidden = true;
-      await this._call("undo_last", { device_id: undoDevice });
+      await this._call("delete_replacement", undo);
     };
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => (t.hidden = true), 10000);
@@ -523,10 +525,11 @@ class BatteryLogCard extends HTMLElement {
     if (brand) data.brand = brand;
     if (note) data.note = note;
     if (start !== "") data.start_level = Number(start);
-    await this._call("record_replacement", data);
+    const res = await this._call("record_replacement", data, true);
     if (this._quick) dlg.close();
     else this._resetRecordForm(d);
-    this._toast(`Battery change recorded for ${d.name}`, id);
+    const recorded = res?.response?.replacement?.id;
+    this._toast(`Battery change recorded for ${d.name}`, recorded ? { device_id: id, replacement_id: recorded } : null);
   }
 
   async _onDialogClick(e) {

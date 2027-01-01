@@ -174,7 +174,10 @@ class BatteryLogStore:
         return False
 
     def undo_last(self, device_id: str) -> dict[str, Any] | None:
-        """Remove the most recently *added* button/manual entry (by timestamp)."""
+        """Remove the newest entry by timestamp (not necessarily the last one added).
+
+        To undo a specific change, delete it by ID (the card does this).
+        """
         rec = self.get(device_id)
         if rec is None or not rec["replacements"]:
             return None

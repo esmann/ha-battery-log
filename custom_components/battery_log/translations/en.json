@@ -99,7 +99,7 @@
     },
     "undo_last": {
       "name": "Undo last replacement",
-      "description": "Remove the newest entry from a device's battery history.",
+      "description": "Remove the newest entry (by date and time) from a device's battery history. To undo one specific change, use Delete battery replacement with its entry ID.",
       "fields": {"device_id": {"name": "Device", "description": "The battery device."}}
     },
     "set_device_config": {
