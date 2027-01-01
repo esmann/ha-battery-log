@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "battery_log"
@@ -51,6 +52,14 @@ KIND_BINARY: Final = "binary"
 SOURCE_BUTTON: Final = "button"
 SOURCE_MANUAL: Final = "manual"
 SOURCE_MIGRATED: Final = "migrated"
+
+# Starting level of a new battery: read from the sensor automatically. The highest
+# reading between START_LOOKBACK before the change and START_WINDOW after it counts
+# (some devices first report a stale or settling value). A value typed in wins.
+START_WINDOW: Final = timedelta(hours=24)
+START_LOOKBACK: Final = timedelta(minutes=15)
+START_AUTO: Final = "auto"
+START_MANUAL: Final = "manual"
 
 EVENT_REPLACED: Final = f"{DOMAIN}_replaced"
 

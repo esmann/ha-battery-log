@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Battery changes record the battery **brand** and the **starting level** (the
+  battery % right after the change). The card's Replaced button opens a short
+  form with a list of brands used before. The starting level is read from the
+  device automatically (highest reading up to 24 h after the change) unless
+  typed in. Each change also keeps the battery type and quantity of that moment,
+  ready for statistics per brand and type. Existing history is kept as it is.
+- Edit a battery change from the card (✎) or with the new
+  `battery_log.update_replacement` action.
 - Card: new "Unknown" list for batteries without a known level (the "?" icon):
   state unknown or missing, unavailable but not dead yet, or a voltage sensor
   without a voltage range. Toggle with `show_unknown`.

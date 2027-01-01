@@ -46,6 +46,19 @@ RECORD_SCHEMA = vol.Schema(
         vol.Required("device_id"): cv.string,
         vol.Optional("timestamp"): vol.Any(None, cv.string, cv.datetime),
         vol.Optional("note"): vol.Any(None, cv.string),
+        vol.Optional("brand"): vol.Any(None, cv.string),
+        vol.Optional("start_level"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
+    }
+)
+UPDATE_SCHEMA = vol.Schema(
+    {
+        vol.Required("device_id"): cv.string,
+        vol.Required("replacement_id"): cv.string,
+        vol.Optional("timestamp"): vol.Any(cv.string, cv.datetime),
+        vol.Optional("note"): vol.Any(None, cv.string),
+        vol.Optional("brand"): vol.Any(None, cv.string),
+        vol.Optional("battery_type"): vol.Any(None, cv.string),
+        vol.Optional("start_level"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
     }
 )
 DELETE_SCHEMA = vol.Schema(
@@ -89,7 +102,30 @@ def async_register_services(hass: HomeAssistant) -> None:
             ts = _parse_ts(call.data.get("timestamp"))
         except vol.Invalid as err:
             raise ServiceValidationError(str(err)) from err
-        entry = m.record_replacement(call.data["device_id"], ts, SOURCE_MANUAL, call.data.get("note"))
+        entry = m.record_replacement(
+            call.data["device_id"],
+            ts,
+            SOURCE_MANUAL,
+            note=call.data.get("note"),
+            brand=call.data.get("brand"),
+            start_level=call.data.get("start_level"),
+        )
+        return {"replacement": entry} if call.return_response else None
+
+    def update(m: BatteryLogManager, call: ServiceCall):
+        values = {
+            k: v
+            for k, v in call.data.items()
+            if k in ("note", "brand", "battery_type", "start_level")
+        }
+        if "timestamp" in call.data:
+            try:
+                values["timestamp"] = _parse_ts(call.data["timestamp"])
+            except vol.Invalid as err:
+                raise ServiceValidationError(str(err)) from err
+        entry = m.update_replacement(call.data["device_id"], call.data["replacement_id"], values)
+        if entry is None:
+            raise ServiceValidationError("Replacement entry not found")
         return {"replacement": entry} if call.return_response else None
 
     def delete(m: BatteryLogManager, call: ServiceCall):
@@ -114,6 +150,9 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, "record_replacement", _wrap(record), RECORD_SCHEMA, SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "update_replacement", _wrap(update), UPDATE_SCHEMA, SupportsResponse.OPTIONAL
     )
     hass.services.async_register(DOMAIN, "delete_replacement", _wrap(delete), DELETE_SCHEMA)
     hass.services.async_register(DOMAIN, "undo_last", _wrap(undo), UNDO_SCHEMA)

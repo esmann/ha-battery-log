@@ -71,6 +71,21 @@
       "fields": {
         "device_id": {"name": "Device", "description": "The battery device."},
         "timestamp": {"name": "When", "description": "Defaults to now. Naive times are local."},
+        "brand": {"name": "Brand", "description": "Brand of the new battery, e.g. Panasonic."},
+        "start_level": {"name": "Starting level", "description": "Battery % right after the change. Leave out to read it from the device's sensor during the next 24 hours."},
+        "note": {"name": "Note", "description": "Optional note."}
+      }
+    },
+    "update_replacement": {
+      "name": "Update battery replacement",
+      "description": "Change one entry in a device's battery history. Leave a field out to keep it; send null to clear it.",
+      "fields": {
+        "device_id": {"name": "Device", "description": "The battery device."},
+        "replacement_id": {"name": "Entry ID", "description": "ID of the history entry."},
+        "timestamp": {"name": "When", "description": "Naive times are local."},
+        "brand": {"name": "Brand", "description": "Brand of the battery."},
+        "battery_type": {"name": "Battery type", "description": "Battery type used in this change, e.g. CR2032."},
+        "start_level": {"name": "Starting level", "description": "Battery % right after the change. Setting it stops reading it from the sensor."},
         "note": {"name": "Note", "description": "Optional note."}
       }
     },
