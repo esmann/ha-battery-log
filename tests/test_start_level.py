@@ -10,7 +10,13 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from custom_components.battery_log.const import DOMAIN, EVENT_REPLACED, STORAGE_KEY, STORAGE_VERSION
+from custom_components.battery_log.const import (
+    DOMAIN,
+    EVENT_REPLACED,
+    EVENT_REPLACEMENT_UPDATED,
+    STORAGE_KEY,
+    STORAGE_VERSION,
+)
 
 from .conftest import manager, view
 
@@ -202,6 +208,37 @@ async def test_voltage_can_be_typed_and_is_exposed(hass, add_device, setup_integ
     )
     rep = _last(entry, dev.device_id)
     assert rep["start_voltage"] is None and rep["start_level_source"] is None
+
+
+async def test_update_fires_an_event(hass, add_device, setup_integration) -> None:
+    dev = add_device("Door", "percent", 80)
+    await setup_integration()
+    events = async_capture_events(hass, EVENT_REPLACEMENT_UPDATED)
+    res = await hass.services.async_call(
+        DOMAIN, "record_replacement", {"device_id": dev.device_id, "timestamp": "2026-03-01 10:00"},
+        blocking=True, return_response=True,
+    )
+    rep_id = res["replacement"]["id"]
+
+    await hass.services.async_call(
+        DOMAIN, "update_replacement",
+        {"device_id": dev.device_id, "replacement_id": rep_id, "brand": "Varta", "start_level": 95},
+        blocking=True,
+    )
+    assert len(events) == 1
+    data = events[0].data
+    assert (data["device_id"], data["replacement_id"], data["brand"], data["start_level"]) == (
+        dev.device_id, rep_id, "Varta", 95,
+    )
+    assert data["start_level_source"] == "manual"
+    assert data["changed"] == ["brand", "start_level", "start_level_source"]
+
+    # nothing actually changes: no event
+    await hass.services.async_call(
+        DOMAIN, "update_replacement", {"device_id": dev.device_id, "replacement_id": rep_id, "brand": "Varta"},
+        blocking=True,
+    )
+    assert len(events) == 1
 
 
 async def test_past_change_is_not_measured(hass, add_device, setup_integration) -> None:

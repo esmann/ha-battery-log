@@ -62,6 +62,7 @@ START_AUTO: Final = "auto"
 START_MANUAL: Final = "manual"
 
 EVENT_REPLACED: Final = f"{DOMAIN}_replaced"
+EVENT_REPLACEMENT_UPDATED: Final = f"{DOMAIN}_replacement_updated"
 
 SIGNAL_UPDATE: Final = f"{DOMAIN}_update"  # global: any change
 SIGNAL_NEW_DEVICE: Final = f"{DOMAIN}_new_device"

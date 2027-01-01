@@ -13,6 +13,9 @@
   the new `start_voltage` field of `record_replacement` / `update_replacement`.
   It is also in the `battery_log_replaced` event and in the new
   `last_start_voltage` attribute of the last-replaced sensor.
+- New event `battery_log_replacement_updated` when a battery change is edited,
+  with a `changed` list. Both events now also carry `replacement_id` and
+  `start_level_source`.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new

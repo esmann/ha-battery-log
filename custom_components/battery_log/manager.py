@@ -36,6 +36,7 @@ from .const import (
     DEFAULT_USE_LIBRARY,
     DOMAIN,
     EVENT_REPLACED,
+    EVENT_REPLACEMENT_UPDATED,
     KIND_BINARY,
     KIND_PERCENT,
     KIND_VOLTAGE,
@@ -663,6 +664,21 @@ class BatteryLogManager:
             return None
         return (dt_util.as_utc(ts) + START_WINDOW).isoformat()
 
+    @staticmethod
+    def _event_data(device_id: str, entry: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "device_id": device_id,
+            "replacement_id": entry["id"],
+            "ts": entry["ts"],
+            "source": entry["source"],
+            "note": entry["note"],
+            "brand": entry["brand"],
+            "battery_type": entry["battery_type"],
+            "start_level": entry["start_level"],
+            "start_voltage": entry["start_voltage"],
+            "start_level_source": entry["start_level_source"],
+        }
+
     @callback
     def record_replacement(
         self,
@@ -690,19 +706,7 @@ class BatteryLogManager:
             fields["start_level_pending_until"] = until
         entry = self.store.add_replacement(device_id, ts, source, **fields)
         self._capture_start(device_id)  # the device may already have reported
-        self.hass.bus.async_fire(
-            EVENT_REPLACED,
-            {
-                "device_id": device_id,
-                "ts": entry["ts"],
-                "source": source,
-                "note": entry["note"],
-                "brand": entry["brand"],
-                "battery_type": entry["battery_type"],
-                "start_level": entry["start_level"],
-                "start_voltage": entry["start_voltage"],
-            },
-        )
+        self.hass.bus.async_fire(EVENT_REPLACED, self._event_data(device_id, entry))
         self._dismiss_migration_offer(device_id)
         self.notify(device_id)
         return entry
@@ -734,9 +738,15 @@ class BatteryLogManager:
         if ts is not None and not typed and current and current["start_level_pending_until"]:
             # still being read: move the window with the change (or close it if it has passed)
             fields["start_level_pending_until"] = self._pending_until(self.view(device_id), ts)
+        before = dict(current) if current is not None else None
         entry = self.store.update_replacement(device_id, replacement_id, ts, **fields)
         if entry is not None:
             self._capture_start(device_id)
+            changed = sorted(k for k in entry if before is not None and entry[k] != before.get(k))
+            if changed:
+                self.hass.bus.async_fire(
+                    EVENT_REPLACEMENT_UPDATED, {**self._event_data(device_id, entry), "changed": changed}
+                )
             self.notify(device_id)
         return entry
 

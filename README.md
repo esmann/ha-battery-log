@@ -157,8 +157,12 @@ Per battery device (shown on the device's own page):
 Summary sensors: `sensor.battery_log_dead`, `sensor.battery_log_low` and
 `sensor.battery_log_shopping_list`. Their device lists are in the attributes.
 
-Event `battery_log_replaced` (`device_id`, `ts`, `source`, `note`, `brand`,
-`battery_type`, `start_level`, `start_voltage`).
+Event `battery_log_replaced` (`device_id`, `replacement_id`, `ts`, `source`,
+`note`, `brand`, `battery_type`, `start_level`, `start_voltage`,
+`start_level_source`) when a change is recorded, and
+`battery_log_replacement_updated` (the same fields, plus `changed`: the names of
+the fields that changed) when one is edited. A starting level read from the
+sensor later does not fire an event; it shows in `last_start_level`.
 
 Actions: `battery_log.record_replacement` (optional past `timestamp`, `brand`,
 `start_level`, `start_voltage`), `update_replacement` (change the time, brand,
