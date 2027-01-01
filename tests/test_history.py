@@ -94,6 +94,23 @@ async def test_undo_and_delete(hass, add_device, setup_integration) -> None:
         await hass.services.async_call(DOMAIN, "undo_last", {"device_id": "nope"}, blocking=True)
 
 
+async def test_undo_removes_the_entry_just_recorded(hass, add_device, setup_integration) -> None:
+    """The card's Undo deletes the recorded entry by ID, even with a future-dated one present."""
+    dev = add_device("Door")
+    entry = await setup_integration()
+    future = (dt_util.utcnow() + timedelta(days=30)).isoformat()
+    await _record(hass, dev.device_id, future, note="planned")
+
+    res = await hass.services.async_call(
+        DOMAIN, "record_replacement", {"device_id": dev.device_id}, blocking=True, return_response=True
+    )
+    await hass.services.async_call(
+        DOMAIN, "delete_replacement",
+        {"device_id": dev.device_id, "replacement_id": res["replacement"]["id"]}, blocking=True,
+    )
+    assert [r["note"] for r in view(entry, dev.device_id)["replacements"]] == ["planned"]
+
+
 async def test_set_device_config_and_shopping_list(hass, add_device, setup_integration) -> None:
     low = add_device("Door", "percent", 3)
     entry = await setup_integration()

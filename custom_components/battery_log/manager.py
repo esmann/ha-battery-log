@@ -36,6 +36,7 @@ from .const import (
     DEFAULT_USE_LIBRARY,
     DOMAIN,
     EVENT_REPLACED,
+    EVENT_REPLACEMENT_UPDATED,
     KIND_BINARY,
     KIND_PERCENT,
     KIND_VOLTAGE,
@@ -353,27 +354,46 @@ class BatteryLogManager:
         self.notify(device_id)
 
     def _capture_start(self, device_id: str) -> None:
-        """Record the new battery's starting level from the sensor (see START_WINDOW)."""
-        entry = self.store.latest_replacement(device_id)
-        if entry is None or not (until := entry.get("start_level_pending_until")):
+        """Record the new battery's starting level from the sensor (see START_WINDOW).
+
+        Every pending entry is handled on its own: expired windows are closed, and the
+        current reading goes to the entry of the battery that was in the device when
+        the reading came in, i.e. the newest change at or before it (allowing for
+        START_LOOKBACK). That is not necessarily the newest entry overall: history may
+        hold a future-dated change, or a past change recorded after a newer one.
+        """
+        rec = self.store.get(device_id)
+        if rec is None:
             return
-        if dt_util.utcnow() >= dt_util.parse_datetime(until):
-            entry["start_level_pending_until"] = None  # window closed
-            self.store.save()
+        pending = [r for r in rec["replacements"] if r.get("start_level_pending_until")]
+        if not pending:
             return
+        now = dt_util.utcnow()
+        changed = False
+        for entry in pending:
+            if now >= dt_util.parse_datetime(entry["start_level_pending_until"]):
+                entry["start_level_pending_until"] = None  # window closed
+                changed = True
+
         td = self.devices.get(device_id)
         state = self.hass.states.get(td.primary_entity) if td else None
-        replaced_at = dt_util.parse_datetime(entry["ts"])
-        if state is None or state.last_changed < replaced_at - START_LOOKBACK:
-            return  # still the old battery's reading
-        view = self.view(device_id)
-        changed = False
-        for field_name, value in (("start_level", view["level"]), ("start_voltage", view["voltage"])):
-            if value is not None and (entry[field_name] is None or value > entry[field_name]):
-                entry[field_name] = round(value, 2)
+        target: dict[str, Any] | None = None
+        if state is not None:
+            seen = state.last_changed + START_LOOKBACK
+            for entry in rec["replacements"]:  # sorted by ts
+                if dt_util.parse_datetime(entry["ts"]) <= seen:
+                    target = entry
+        if target is not None and target.get("start_level_pending_until"):
+            view = self.view(device_id)
+            captured = False
+            for field_name, value in (("start_level", view["level"]), ("start_voltage", view["voltage"])):
+                if value is not None and (target[field_name] is None or value > target[field_name]):
+                    target[field_name] = round(value, 2)
+                    captured = True
+            if captured:
+                target["start_level_source"] = START_AUTO
                 changed = True
         if changed:
-            entry["start_level_source"] = START_AUTO
             self.store.save()
 
     # --------------------------------------------------------------- evaluation
@@ -479,6 +499,7 @@ class BatteryLogManager:
             "next_predicted": next_predicted.isoformat() if next_predicted else None,
             "last_brand": history[-1]["brand"] if history else None,
             "last_start_level": history[-1]["start_level"] if history else None,
+            "last_start_voltage": history[-1]["start_voltage"] if history else None,
             "replacements": history,
         }
 
@@ -570,7 +591,13 @@ class BatteryLogManager:
     def _offer_migration_for_new(self, device_id: str) -> None:
         """A newly tracked device appeared: is there history it could inherit?"""
         rec = self.store.get(device_id)
-        if rec is None or rec["replacements"] or rec["migration_dismissed"]:
+        if (
+            rec is None
+            or rec["replacements"]
+            or rec["migration_dismissed"]
+            or rec["ignored"]
+            or device_id not in self.devices
+        ):
             return
         td = self.devices[device_id]
         if td.ieee:
@@ -593,6 +620,7 @@ class BatteryLogManager:
                 and rec is not None
                 and not rec["replacements"]
                 and not rec["migration_dismissed"]
+                and not rec["ignored"]
             ):
                 self._create_migration_issue(orphan_id, device_id)
 
@@ -636,6 +664,28 @@ class BatteryLogManager:
         if device_id not in self.devices and self.store.get(device_id) is None:
             raise KeyError(device_id)
 
+    @staticmethod
+    def _pending_until(view: dict[str, Any] | None, ts: datetime) -> str | None:
+        """End of the automatic start-level window for a change at ts, if still open."""
+        if view is None or view["kind"] == KIND_BINARY or dt_util.utcnow() >= ts + START_WINDOW:
+            return None
+        return (dt_util.as_utc(ts) + START_WINDOW).isoformat()
+
+    @staticmethod
+    def _event_data(device_id: str, entry: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "device_id": device_id,
+            "replacement_id": entry["id"],
+            "ts": entry["ts"],
+            "source": entry["source"],
+            "note": entry["note"],
+            "brand": entry["brand"],
+            "battery_type": entry["battery_type"],
+            "start_level": entry["start_level"],
+            "start_voltage": entry["start_voltage"],
+            "start_level_source": entry["start_level_source"],
+        }
+
     @callback
     def record_replacement(
         self,
@@ -645,6 +695,7 @@ class BatteryLogManager:
         note: str | None = None,
         brand: str | None = None,
         start_level: float | None = None,
+        start_voltage: float | None = None,
     ) -> dict[str, Any]:
         self._require(device_id)
         ts = ts or dt_util.utcnow()
@@ -654,25 +705,15 @@ class BatteryLogManager:
             # copy what the device takes now, so stats per type stay right later
             fields["battery_type"] = view["battery_type"]
             fields["battery_qty"] = view["battery_qty"]
-        if start_level is not None:
+        if start_level is not None or start_voltage is not None:
             fields["start_level"] = start_level
+            fields["start_voltage"] = start_voltage
             fields["start_level_source"] = START_MANUAL
-        elif view is not None and view["kind"] != KIND_BINARY and dt_util.utcnow() < ts + START_WINDOW:
-            fields["start_level_pending_until"] = (dt_util.as_utc(ts) + START_WINDOW).isoformat()
+        elif (until := self._pending_until(view, ts)) is not None:
+            fields["start_level_pending_until"] = until
         entry = self.store.add_replacement(device_id, ts, source, **fields)
         self._capture_start(device_id)  # the device may already have reported
-        self.hass.bus.async_fire(
-            EVENT_REPLACED,
-            {
-                "device_id": device_id,
-                "ts": entry["ts"],
-                "source": source,
-                "note": entry["note"],
-                "brand": entry["brand"],
-                "battery_type": entry["battery_type"],
-                "start_level": entry["start_level"],
-            },
-        )
+        self.hass.bus.async_fire(EVENT_REPLACED, self._event_data(device_id, entry))
         self._dismiss_migration_offer(device_id)
         self.notify(device_id)
         return entry
@@ -690,15 +731,29 @@ class BatteryLogManager:
             fields["brand"] = clean_brand(values["brand"])
         if "battery_type" in values:
             fields["battery_type"] = values["battery_type"] or None
-        if "start_level" in values:
-            level = values["start_level"]
-            fields["start_level"] = level
-            fields["start_level_source"] = START_MANUAL if level is not None else None
+        current = self.store.get_replacement(device_id, replacement_id)
+        typed = {k: values[k] for k in ("start_level", "start_voltage") if k in values}
+        if typed and current is not None:
+            fields.update(typed)
             fields["start_level_pending_until"] = None  # a typed value stops auto capture
-        entry = self.store.update_replacement(
-            device_id, replacement_id, values.get("timestamp"), **fields
-        )
+            after = {k: typed.get(k, current[k]) for k in ("start_level", "start_voltage")}
+            if any(v is not None for v in typed.values()):
+                fields["start_level_source"] = START_MANUAL
+            elif all(v is None for v in after.values()):
+                fields["start_level_source"] = None
+        ts = values.get("timestamp")
+        if ts is not None and not typed and current and current["start_level_pending_until"]:
+            # still being read: move the window with the change (or close it if it has passed)
+            fields["start_level_pending_until"] = self._pending_until(self.view(device_id), ts)
+        before = dict(current) if current is not None else None
+        entry = self.store.update_replacement(device_id, replacement_id, ts, **fields)
         if entry is not None:
+            self._capture_start(device_id)
+            changed = sorted(k for k in entry if before is not None and entry[k] != before.get(k))
+            if changed:
+                self.hass.bus.async_fire(
+                    EVENT_REPLACEMENT_UPDATED, {**self._event_data(device_id, entry), "changed": changed}
+                )
             self.notify(device_id)
         return entry
 
@@ -731,10 +786,17 @@ class BatteryLogManager:
         """Ignored devices stay tracked but leave the lists, totals and Repairs."""
         self._require(device_id)
         self.store.set_ignored(device_id, ignored)
+        if ignored:
+            # withdraw a pending history-migration offer (not dismissed: unignoring restores it)
+            self._delete_issue(f"migrate_{device_id}")
+        else:
+            self._offer_migration_for_new(device_id)
         self.notify(device_id)
 
     @callback
     def migrate(self, from_id: str, to_id: str, replace: bool = False) -> int:
+        if from_id == to_id:
+            raise ValueError("Cannot migrate a device's history to itself")
         if self.store.get(from_id) is None:
             raise KeyError(from_id)
         self._require(to_id)

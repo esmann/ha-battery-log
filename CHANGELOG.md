@@ -1,6 +1,27 @@
 # Changelog
 
 ## Unreleased
+- Fix: `battery_log.migrate_history` with the same device as source and target
+  no longer erases that device's history; it is rejected.
+- Fix: the card's *Undo* removes the battery change just recorded, not the
+  newest one by date (which could be a future-dated entry).
+- Fix: the starting level is read for the battery change it belongs to, also
+  when the history holds a newer (e.g. future-dated) entry.
+- Fix: changing the time of a battery change whose starting level is still
+  being read moves the 24 h reading window with it (or ends it).
+- The starting voltage (voltage sensors) can be typed in on the card and with
+  the new `start_voltage` field of `record_replacement` / `update_replacement`.
+  It is also in the `battery_log_replaced` event and in the new
+  `last_start_voltage` attribute of the last-replaced sensor.
+- New event `battery_log_replacement_updated` when a battery change is edited,
+  with a `changed` list. Both events now also carry `replacement_id` and
+  `start_level_source`.
+- The brand list spells each brand as in its most recent battery change, so
+  fixing a spelling takes effect right away.
+- Fix: an ignored device no longer gets a Repairs offer to move history to it;
+  an open offer is withdrawn when it is ignored and comes back when unignored.
+- Fix: the card's device dialog updates its Ignore/Unignore button when the
+  device is (un)ignored elsewhere while the dialog is open.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new

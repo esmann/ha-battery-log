@@ -47,16 +47,16 @@ function toLocalInput(d = new Date()) {
 }
 
 /* "start 98 %" / "start 3.05 V" / "reading start level…" for one history entry. */
-function startText(r, newest) {
+function startText(r) {
   if (r.start_level != null) return `start ${Math.round(r.start_level)} %`;
   if (r.start_voltage != null) return `start ${r.start_voltage.toFixed(2)} V`;
   const until = r.start_level_pending_until;
-  if (newest && until && new Date(until) > new Date()) return "reading start level…";
+  if (until && new Date(until) > new Date()) return "reading start level…";
   return "";
 }
 
-function entryDetails(r, newest) {
-  return [r.brand, startText(r, newest), r.note].filter(Boolean).map(esc).join(" · ");
+function entryDetails(r) {
+  return [r.brand, startText(r), r.note].filter(Boolean).map(esc).join(" · ");
 }
 
 function levelColor(v) {
@@ -152,8 +152,8 @@ class BatteryLogCard extends HTMLElement {
     });
   }
 
-  _call(service, data) {
-    return this._hass.callService("battery_log", service, data).catch((err) => {
+  _call(service, data, returnResponse = false) {
+    return this._hass.callService("battery_log", service, data, undefined, true, returnResponse).catch((err) => {
       this._toast(`Error: ${err.message || err}`);
       throw err;
     });
@@ -296,7 +296,7 @@ class BatteryLogCard extends HTMLElement {
     const hist = [...(d.replacements || [])].reverse();
     const tip = hist.length
       ? `<div class="tip"><b>Battery changes</b>${hist.map((r, i) => {
-          const details = entryDetails(r, i === 0);
+          const details = entryDetails(r);
           return `<div>${esc(fmtDate(r.ts, lang, true))}${details ? ` · ${details}` : ""}</div>`;
         }).join("")}</div>`
       : `<div class="tip">No battery changes recorded yet.</div>`;
@@ -351,14 +351,16 @@ class BatteryLogCard extends HTMLElement {
     if (open) this._openDialog(open.dataset.open);
   }
 
-  _toast(text, undoDevice) {
+  /* undo: { device_id, replacement_id } of the entry just recorded. Undo deletes that
+   * exact entry, not the newest by time (history may hold a later, future-dated one). */
+  _toast(text, undo) {
     const t = this.shadowRoot.getElementById("toast");
-    t.innerHTML = `<span>${esc(text)}</span>${undoDevice ? `<button data-undo="${esc(undoDevice)}">Undo</button>` : ""}`;
+    t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button data-undo>Undo</button>` : ""}`;
     t.hidden = false;
     const btn = t.querySelector("[data-undo]");
     if (btn) btn.onclick = async () => {
       t.hidden = true;
-      await this._call("undo_last", { device_id: undoDevice });
+      await this._call("delete_replacement", undo);
     };
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => (t.hidden = true), 10000);
@@ -378,7 +380,7 @@ class BatteryLogCard extends HTMLElement {
         <div><div class="name">${esc(d.name)}</div><div class="muted small">${esc(d.area)} · ${esc(d.primary_entity)}</div></div>
         <button class="icon" data-close>✕</button>
       </div>
-      ${d.ignored ? `<div class="hint">This device is ignored: it is left out of the lists, totals, shopping list and Repairs.</div>` : ""}
+      <div class="hint" id="dlg-ignored-hint" hidden>This device is ignored: it is left out of the lists, totals, shopping list and Repairs.</div>
       <div id="dlg-live"></div>
       <h4 id="rec-title"></h4>
       <datalist id="brand-list">${(this._data.brands || []).map((b) => `<option value="${esc(b)}"></option>`).join("")}</datalist>
@@ -386,6 +388,7 @@ class BatteryLogCard extends HTMLElement {
         <label>When<input type="datetime-local" id="rec-ts"></label>
         <label>Brand<input type="text" id="rec-brand" list="brand-list" autocomplete="off" placeholder="e.g. Panasonic"></label>
         <label>Starting level %<input type="number" id="rec-start" min="0" max="100" step="1"></label>
+        ${d.kind === "voltage" ? `<label>Starting voltage V<input type="number" id="rec-start-v" min="0" max="100" step="0.01"></label>` : ""}
         <label>Note<input type="text" id="rec-note" placeholder="Optional"></label>
       </div>
       <div class="hint" id="rec-hint"></div>
@@ -408,7 +411,7 @@ class BatteryLogCard extends HTMLElement {
       </div>
       ${d.library_battery_type ? `<div class="hint">${c.battery_type ? "Your battery type overrides the library suggestion" : "Suggested by the Battery Notes library"} (${d.library_battery_qty || 1}× ${esc(d.library_battery_type)}, matched “${esc(d.library_model)}”). Leave the field empty to use it.</div>` : ""}
       <div class="form-row end">
-        <button data-ignore="${d.ignored ? "0" : "1"}" title="${d.ignored ? "Show this device in the lists again" : "Hide this device from the lists, totals, shopping list and Repairs"}">${d.ignored ? "Unignore device" : "Ignore device"}</button>
+        <button id="dlg-ignore" data-ignore></button>
         <button data-save>Save settings</button>
       </div>
       ${orphans.length ? `
@@ -432,12 +435,13 @@ class BatteryLogCard extends HTMLElement {
     const dlg = this.shadowRoot.getElementById("dlg");
     const $ = (sel) => dlg.querySelector(sel);
     const ts = toLocalInput();
-    this._form = { editId: null, ts, start: "" };
+    this._form = { editId: null, ts, start: "", startV: "" };
     $("#rec-title").textContent = "Record a battery change";
     $("#rec-ts").value = ts;
     $("#rec-brand").value = (d.battery_type && this._data.last_brand_by_type?.[d.battery_type]) || d.last_brand || "";
     $("#rec-start").value = "";
     $("#rec-start").placeholder = d.kind === "binary" ? "e.g. 100" : "auto from sensor";
+    if ($("#rec-start-v")) Object.assign($("#rec-start-v"), { value: "", placeholder: "auto from sensor" });
     $("#rec-note").value = "";
     $("#rec-hint").textContent = d.kind === "binary"
       ? "This device only reports low/OK: type the starting level if you know it."
@@ -451,12 +455,14 @@ class BatteryLogCard extends HTMLElement {
     const $ = (sel) => dlg.querySelector(sel);
     const ts = toLocalInput(new Date(r.ts));
     const start = r.start_level != null ? String(Math.round(r.start_level * 100) / 100) : "";
-    this._form = { editId: r.id, ts, start };
+    const startV = r.start_voltage != null ? String(Math.round(r.start_voltage * 100) / 100) : "";
+    this._form = { editId: r.id, ts, start, startV };
     $("#rec-title").textContent = `Edit battery change from ${fmtDate(r.ts, this._lang, true)}`;
     $("#rec-ts").value = ts;
     $("#rec-brand").value = r.brand || "";
     $("#rec-start").value = start;
     $("#rec-start").placeholder = "";
+    if ($("#rec-start-v")) Object.assign($("#rec-start-v"), { value: startV, placeholder: "" });
     $("#rec-note").value = r.note || "";
     const pending = r.start_level_pending_until && new Date(r.start_level_pending_until) > new Date();
     $("#rec-hint").textContent = pending
@@ -475,6 +481,7 @@ class BatteryLogCard extends HTMLElement {
       live.innerHTML = `<div class="empty">Device is no longer tracked.</div>`;
       return;
     }
+    this._renderDialogIgnored(d);
     const lang = this._lang;
     const hist = [...(d.replacements || [])].reverse();
     live.innerHTML = `
@@ -487,12 +494,27 @@ class BatteryLogCard extends HTMLElement {
       ${hist.length ? `<ul class="hist">${hist.map((r, i) => {
         const prev = hist[i + 1];
         const gap = prev ? (new Date(r.ts) - new Date(prev.ts)) / DAY : null;
-        const details = entryDetails(r, i === 0);
+        const details = entryDetails(r);
         return `<li><span>${esc(fmtDate(r.ts, lang, true))}</span>
           <span class="muted small">${gap != null ? `+${esc(fmtInterval(gap))}` : ""} ${esc(r.source)}${details ? ` · ${details}` : ""}</span>
           <button class="icon" title="Edit" data-edit="${esc(r.id)}">✎</button>
           <button class="icon" title="Delete" data-del="${esc(r.id)}">🗑</button></li>`;
       }).join("")}</ul>` : `<div class="none">No changes recorded yet.</div>`}`;
+  }
+
+  /* Ignore button and hint follow live updates (another client or an automation may
+   * change it while the dialog is open). Form inputs are left alone. */
+  _renderDialogIgnored(d) {
+    const root = this.shadowRoot;
+    const btn = root.getElementById("dlg-ignore");
+    const hint = root.getElementById("dlg-ignored-hint");
+    if (!btn || !hint) return;
+    hint.hidden = !d.ignored;
+    btn.dataset.ignore = d.ignored ? "0" : "1";
+    btn.textContent = d.ignored ? "Unignore device" : "Ignore device";
+    btn.title = d.ignored
+      ? "Show this device in the lists again"
+      : "Hide this device from the lists, totals, shopping list and Repairs";
   }
 
   async _saveRecordForm(id) {
@@ -504,9 +526,14 @@ class BatteryLogCard extends HTMLElement {
     const brand = $("#rec-brand").value.trim();
     const start = $("#rec-start").value.trim();
     const note = $("#rec-note").value.trim();
+    const startV = $("#rec-start-v")?.value.trim() ?? f.startV;
     if (!ts || !d) return;
     if (start !== "" && !(Number(start) >= 0 && Number(start) <= 100)) {
       this._toast("Starting level must be between 0 and 100 %");
+      return;
+    }
+    if (startV !== "" && !(Number(startV) >= 0 && Number(startV) <= 100)) {
+      this._toast("Starting voltage must be between 0 and 100 V");
       return;
     }
     // An untouched time means "now" (the form may have been open a while)
@@ -515,6 +542,7 @@ class BatteryLogCard extends HTMLElement {
     if (f.editId) {
       Object.assign(data, { replacement_id: f.editId, brand: brand || null, note: note || null });
       if (start !== f.start) data.start_level = start === "" ? null : Number(start);
+      if (startV !== f.startV) data.start_voltage = startV === "" ? null : Number(startV);
       await this._call("update_replacement", data);
       this._resetRecordForm(d);
       this._toast("Battery change updated");
@@ -523,10 +551,12 @@ class BatteryLogCard extends HTMLElement {
     if (brand) data.brand = brand;
     if (note) data.note = note;
     if (start !== "") data.start_level = Number(start);
-    await this._call("record_replacement", data);
+    if (startV !== "") data.start_voltage = Number(startV);
+    const res = await this._call("record_replacement", data, true);
     if (this._quick) dlg.close();
     else this._resetRecordForm(d);
-    this._toast(`Battery change recorded for ${d.name}`, id);
+    const recorded = res?.response?.replacement?.id;
+    this._toast(`Battery change recorded for ${d.name}`, recorded ? { device_id: id, replacement_id: recorded } : null);
   }
 
   async _onDialogClick(e) {

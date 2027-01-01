@@ -150,19 +150,23 @@ Per battery device (shown on the device's own page):
 | Entity | |
 |---|---|
 | `button.<device>_battery_replaced` | records a battery change now |
-| `sensor.<device>_battery_last_replaced` | timestamp; attributes `replacement_count`, `avg_interval_days`, `next_predicted`, `battery_type`, `battery_qty`, `battery_type_source`, `last_brand`, `last_start_level` |
+| `sensor.<device>_battery_last_replaced` | timestamp; attributes `replacement_count`, `avg_interval_days`, `next_predicted`, `battery_type`, `battery_qty`, `battery_type_source`, `last_brand`, `last_start_level`, `last_start_voltage` |
 | `binary_sensor.<device>_battery_low` | low battery |
 | `binary_sensor.<device>_battery_dead` | dead (unavailable longer than the grace period) |
 
 Summary sensors: `sensor.battery_log_dead`, `sensor.battery_log_low` and
 `sensor.battery_log_shopping_list`. Their device lists are in the attributes.
 
-Event `battery_log_replaced` (`device_id`, `ts`, `source`, `note`, `brand`,
-`battery_type`, `start_level`).
+Event `battery_log_replaced` (`device_id`, `replacement_id`, `ts`, `source`,
+`note`, `brand`, `battery_type`, `start_level`, `start_voltage`,
+`start_level_source`) when a change is recorded, and
+`battery_log_replacement_updated` (the same fields, plus `changed`: the names of
+the fields that changed) when one is edited. A starting level read from the
+sensor later does not fire an event; it shows in `last_start_level`.
 
 Actions: `battery_log.record_replacement` (optional past `timestamp`, `brand`,
-`start_level`), `update_replacement` (change the time, brand, battery type,
-starting level or note of one entry), `delete_replacement`, `undo_last`,
+`start_level`, `start_voltage`), `update_replacement` (change the time, brand,
+battery type, starting level or voltage, or note of one entry), `delete_replacement`, `undo_last`,
 `set_device_config`, `set_ignored` and `migrate_history`.
 
 ## Zigbee2MQTT and ZHA tips

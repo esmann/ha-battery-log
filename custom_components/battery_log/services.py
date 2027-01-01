@@ -48,6 +48,7 @@ RECORD_SCHEMA = vol.Schema(
         vol.Optional("note"): vol.Any(None, cv.string),
         vol.Optional("brand"): vol.Any(None, cv.string),
         vol.Optional("start_level"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
+        vol.Optional("start_voltage"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
     }
 )
 UPDATE_SCHEMA = vol.Schema(
@@ -59,6 +60,7 @@ UPDATE_SCHEMA = vol.Schema(
         vol.Optional("brand"): vol.Any(None, cv.string),
         vol.Optional("battery_type"): vol.Any(None, cv.string),
         vol.Optional("start_level"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
+        vol.Optional("start_voltage"): _nullable(vol.All(vol.Coerce(float), vol.Range(0, 100))),
     }
 )
 DELETE_SCHEMA = vol.Schema(
@@ -112,6 +114,7 @@ def async_register_services(hass: HomeAssistant) -> None:
             note=call.data.get("note"),
             brand=call.data.get("brand"),
             start_level=call.data.get("start_level"),
+            start_voltage=call.data.get("start_voltage"),
         )
         return {"replacement": entry} if call.return_response else None
 
@@ -119,7 +122,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         values = {
             k: v
             for k, v in call.data.items()
-            if k in ("note", "brand", "battery_type", "start_level")
+            if k in ("note", "brand", "battery_type", "start_level", "start_voltage")
         }
         if "timestamp" in call.data:
             try:
@@ -149,6 +152,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         m.set_ignored(call.data["device_id"], call.data["ignored"])
 
     def migrate(m: BatteryLogManager, call: ServiceCall):
+        if call.data["from_device_id"] == call.data["to_device_id"]:
+            raise ServiceValidationError("The source and target device must be different")
         moved = m.migrate(
             call.data["from_device_id"], call.data["to_device_id"], call.data["mode"] == "replace"
         )
