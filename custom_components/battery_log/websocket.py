@@ -17,7 +17,7 @@ def _snapshot(hass: HomeAssistant) -> dict[str, Any] | None:
     for entry in hass.config_entries.async_entries(DOMAIN):
         if (m := getattr(entry, "runtime_data", None)) is not None:
             return {
-                "devices": m.views(),
+                "devices": m.views(include_ignored=True),
                 "orphans": m.orphans(),
                 "shopping_list": m.shopping_list(),
                 "options": {"low_threshold": m.low_threshold, "dead_grace_min": m.dead_grace},

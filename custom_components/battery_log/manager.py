@@ -449,6 +449,7 @@ class BatteryLogManager:
 
         return {
             "device_id": device_id,
+            "ignored": bool(rec["ignored"]),
             "name": td.name,
             "area": td.area,
             "area_id": td.area_id,
@@ -481,8 +482,12 @@ class BatteryLogManager:
             "replacements": history,
         }
 
-    def views(self) -> list[dict[str, Any]]:
-        out = [v for d in self.devices if (v := self.view(d)) is not None]
+    def views(self, include_ignored: bool = False) -> list[dict[str, Any]]:
+        out = [
+            v
+            for d in self.devices
+            if (v := self.view(d)) is not None and (include_ignored or not v["ignored"])
+        ]
         out.sort(key=lambda v: (v["area"].lower(), v["name"].lower()))
         return out
 
@@ -544,7 +549,7 @@ class BatteryLogManager:
 
     def _sync_dead_issue(self, device_id: str) -> None:
         view = self.view(device_id)
-        should = bool(view and view["dead"] and self.repairs_enabled)
+        should = bool(view and view["dead"] and not view["ignored"] and self.repairs_enabled)
         if should and device_id not in self._dead_issues:
             ir.async_create_issue(
                 self.hass,
@@ -719,6 +724,13 @@ class BatteryLogManager:
         if primary_changed:
             self._scan()
         self._schedule_dead_timer(device_id)
+        self.notify(device_id)
+
+    @callback
+    def set_ignored(self, device_id: str, ignored: bool) -> None:
+        """Ignored devices stay tracked but leave the lists, totals and Repairs."""
+        self._require(device_id)
+        self.store.set_ignored(device_id, ignored)
         self.notify(device_id)
 
     @callback

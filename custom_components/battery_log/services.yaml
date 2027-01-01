@@ -101,6 +101,17 @@ set_device_config:
       selector:
         entity: {}
 
+set_ignored:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+    ignored:
+      default: true
+      selector:
+        boolean: {}
+
 migrate_history:
   fields:
     from_device_id:

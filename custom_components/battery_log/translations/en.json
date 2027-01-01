@@ -116,6 +116,14 @@
         "primary_entity": {"name": "Primary battery entity", "description": "Which battery entity to read if the device has several."}
       }
     },
+    "set_ignored": {
+      "name": "Ignore battery device",
+      "description": "Ignore a device, or stop ignoring it. An ignored device is still tracked and keeps its history, but is left out of the dead/low totals, the shopping list and Repairs, and the card shows it only in its Ignored list.",
+      "fields": {
+        "device_id": {"name": "Device", "description": "The battery device."},
+        "ignored": {"name": "Ignored", "description": "Turn off to stop ignoring the device."}
+      }
+    },
     "migrate_history": {
       "name": "Migrate battery history",
       "description": "Move battery history from an old (or orphaned) device to another device.",

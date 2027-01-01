@@ -203,12 +203,15 @@ class BatteryLogCard extends HTMLElement {
       main.innerHTML = `<div class="empty">Loading…</div>`;
       return;
     }
-    const devices = this._devices();
+    const all = this._devices();
+    const devices = all.filter((d) => !d.ignored);
+    const ignored = all.filter((d) => d.ignored).sort((a, b) => a.name.localeCompare(b.name));
     const dead = devices.filter((d) => d.dead);
     const low = devices.filter((d) => d.low).sort((a, b) => (a.level ?? -1) - (b.level ?? -1));
     const unknown = devices.filter(isUnknown).sort((a, b) => a.name.localeCompare(b.name));
     root.getElementById("summary").textContent =
-      `${devices.length} devices · ${dead.length} dead · ${low.length} low · ${unknown.length} unknown`;
+      `${devices.length} devices · ${dead.length} dead · ${low.length} low · ${unknown.length} unknown` +
+      (ignored.length ? ` · ${ignored.length} ignored` : "");
 
     const parts = [];
     if (this._config.show_dead) {
@@ -230,6 +233,7 @@ class BatteryLogCard extends HTMLElement {
       parts.push(`<div class="shop"><ha-icon icon="mdi:cart-outline"></ha-icon> Need: ${shopKeys
         .map((k) => `${shop[k]}× ${esc(k)}`).join(", ")}</div>`);
     }
+    if (ignored.length) parts.push(this._ignoredSection(ignored));
     main.innerHTML = parts.join("");
   }
 
@@ -247,6 +251,18 @@ class BatteryLogCard extends HTMLElement {
         ${badge(d)}
       </div>`).join("");
     return `<div class="section"><div class="section-title ${cls}">${title} <span class="count">${items.length}</span></div>${rows}</div>`;
+  }
+
+  _ignoredSection(items) {
+    const rows = items.map((d) => `
+      <div class="row" data-open="${esc(d.device_id)}">
+        <ha-icon icon="${batteryIcon(d)}" class="muted"></ha-icon>
+        <span class="row-name">${esc(d.name)}</span>
+        <span class="muted">${esc(d.area)}</span>
+        <span class="muted">${esc(d.display)}</span>
+        <button class="unignore" data-unignore="${esc(d.device_id)}">Unignore</button>
+      </div>`).join("");
+    return `<div class="section ignored"><div class="section-title ignored">Ignored <span class="count">${items.length}</span></div>${rows}</div>`;
   }
 
   _sorted(list) {
@@ -317,6 +333,14 @@ class BatteryLogCard extends HTMLElement {
   }
 
   async _onMainClick(e) {
+    const un = e.target.closest("[data-unignore]");
+    if (un) {
+      e.stopPropagation();
+      const d = this._find(un.dataset.unignore);
+      await this._call("set_ignored", { device_id: un.dataset.unignore, ignored: false });
+      this._toast(`${d?.name || "Device"} is no longer ignored`);
+      return;
+    }
     const rep = e.target.closest("[data-replace]");
     if (rep) {
       e.stopPropagation();
@@ -354,6 +378,7 @@ class BatteryLogCard extends HTMLElement {
         <div><div class="name">${esc(d.name)}</div><div class="muted small">${esc(d.area)} · ${esc(d.primary_entity)}</div></div>
         <button class="icon" data-close>✕</button>
       </div>
+      ${d.ignored ? `<div class="hint">This device is ignored: it is left out of the lists, totals, shopping list and Repairs.</div>` : ""}
       <div id="dlg-live"></div>
       <h4 id="rec-title"></h4>
       <datalist id="brand-list">${(this._data.brands || []).map((b) => `<option value="${esc(b)}"></option>`).join("")}</datalist>
@@ -382,7 +407,10 @@ class BatteryLogCard extends HTMLElement {
           .map((e) => `<option value="${esc(e)}" ${e === d.primary_entity ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>` : ""}
       </div>
       ${d.library_battery_type ? `<div class="hint">${c.battery_type ? "Your battery type overrides the library suggestion" : "Suggested by the Battery Notes library"} (${d.library_battery_qty || 1}× ${esc(d.library_battery_type)}, matched “${esc(d.library_model)}”). Leave the field empty to use it.</div>` : ""}
-      <div class="form-row end"><button data-save>Save settings</button></div>
+      <div class="form-row end">
+        <button data-ignore="${d.ignored ? "0" : "1"}" title="${d.ignored ? "Show this device in the lists again" : "Hide this device from the lists, totals, shopping list and Repairs"}">${d.ignored ? "Unignore device" : "Ignore device"}</button>
+        <button data-save>Save settings</button>
+      </div>
       ${orphans.length ? `
       <h4>Import history from a removed device</h4>
       <div class="form-row">
@@ -531,6 +559,12 @@ class BatteryLogCard extends HTMLElement {
       if ($("#cfg-primary_entity")) data.primary_entity = $("#cfg-primary_entity").value;
       await this._call("set_device_config", data);
       this._toast("Settings saved");
+    } else if (e.target.closest("[data-ignore]")) {
+      const ignored = e.target.closest("[data-ignore]").dataset.ignore === "1";
+      const name = this._find(id)?.name || "Device";
+      await this._call("set_ignored", { device_id: id, ignored });
+      dlg.close();
+      this._toast(ignored ? `${name} is now ignored` : `${name} is no longer ignored`);
     } else if (e.target.closest("[data-migrate]")) {
       const from = $("#orphan").value;
       if (!confirm("Import the battery history of the removed device into this one?")) return;
@@ -552,7 +586,9 @@ const STYLE = `
   .section-title { font-weight: 600; margin: 8px 0 4px; display:flex; gap:6px; align-items:center; }
   .section-title.dead { color: var(--error-color, #db4437); }
   .section-title.low { color: var(--warning-color, #ffa600); }
-  .section-title.unknown { color: var(--secondary-text-color); }
+  .section-title.unknown, .section-title.ignored { color: var(--secondary-text-color); }
+  .section.ignored { margin-top: 16px; padding-top: 8px; border-top: 1px solid var(--divider-color); }
+  .unignore { margin-left: auto; font-size: 12px; padding: 2px 8px; }
   .count { font-size: 12px; background: var(--secondary-background-color); color: var(--primary-text-color); border-radius: 10px; padding: 0 8px; }
   .row { display:flex; align-items:center; gap:10px; padding:6px 4px; border-radius:8px; cursor:pointer; font-size:14px; flex-wrap: wrap; }
   .row:hover { background: var(--secondary-background-color); }

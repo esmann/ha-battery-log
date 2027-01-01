@@ -77,6 +77,9 @@ CONFIG_SCHEMA = vol.Schema(
         vol.Optional("primary_entity"): _nullable(cv.entity_id),
     }
 )
+IGNORE_SCHEMA = vol.Schema(
+    {vol.Required("device_id"): cv.string, vol.Optional("ignored", default=True): cv.boolean}
+)
 MIGRATE_SCHEMA = vol.Schema(
     {
         vol.Required("from_device_id"): cv.string,
@@ -142,6 +145,9 @@ def async_register_services(hass: HomeAssistant) -> None:
             values["battery_type"] = None
         m.set_device_config(call.data["device_id"], values)
 
+    def set_ignored(m: BatteryLogManager, call: ServiceCall):
+        m.set_ignored(call.data["device_id"], call.data["ignored"])
+
     def migrate(m: BatteryLogManager, call: ServiceCall):
         moved = m.migrate(
             call.data["from_device_id"], call.data["to_device_id"], call.data["mode"] == "replace"
@@ -157,6 +163,7 @@ def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, "delete_replacement", _wrap(delete), DELETE_SCHEMA)
     hass.services.async_register(DOMAIN, "undo_last", _wrap(undo), UNDO_SCHEMA)
     hass.services.async_register(DOMAIN, "set_device_config", _wrap(set_config), CONFIG_SCHEMA)
+    hass.services.async_register(DOMAIN, "set_ignored", _wrap(set_ignored), IGNORE_SCHEMA)
     hass.services.async_register(
         DOMAIN, "migrate_history", _wrap(migrate), MIGRATE_SCHEMA, SupportsResponse.OPTIONAL
     )
