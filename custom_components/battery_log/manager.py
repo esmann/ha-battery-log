@@ -655,6 +655,13 @@ class BatteryLogManager:
         if device_id not in self.devices and self.store.get(device_id) is None:
             raise KeyError(device_id)
 
+    @staticmethod
+    def _pending_until(view: dict[str, Any] | None, ts: datetime) -> str | None:
+        """End of the automatic start-level window for a change at ts, if still open."""
+        if view is None or view["kind"] == KIND_BINARY or dt_util.utcnow() >= ts + START_WINDOW:
+            return None
+        return (dt_util.as_utc(ts) + START_WINDOW).isoformat()
+
     @callback
     def record_replacement(
         self,
@@ -676,8 +683,8 @@ class BatteryLogManager:
         if start_level is not None:
             fields["start_level"] = start_level
             fields["start_level_source"] = START_MANUAL
-        elif view is not None and view["kind"] != KIND_BINARY and dt_util.utcnow() < ts + START_WINDOW:
-            fields["start_level_pending_until"] = (dt_util.as_utc(ts) + START_WINDOW).isoformat()
+        elif (until := self._pending_until(view, ts)) is not None:
+            fields["start_level_pending_until"] = until
         entry = self.store.add_replacement(device_id, ts, source, **fields)
         self._capture_start(device_id)  # the device may already have reported
         self.hass.bus.async_fire(
@@ -714,10 +721,14 @@ class BatteryLogManager:
             fields["start_level"] = level
             fields["start_level_source"] = START_MANUAL if level is not None else None
             fields["start_level_pending_until"] = None  # a typed value stops auto capture
-        entry = self.store.update_replacement(
-            device_id, replacement_id, values.get("timestamp"), **fields
-        )
+        ts = values.get("timestamp")
+        current = self.store.get_replacement(device_id, replacement_id)
+        if ts is not None and "start_level" not in values and current and current["start_level_pending_until"]:
+            # still being read: move the window with the change (or close it if it has passed)
+            fields["start_level_pending_until"] = self._pending_until(self.view(device_id), ts)
+        entry = self.store.update_replacement(device_id, replacement_id, ts, **fields)
         if entry is not None:
+            self._capture_start(device_id)
             self.notify(device_id)
         return entry
 

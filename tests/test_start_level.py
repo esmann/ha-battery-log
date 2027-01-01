@@ -146,6 +146,37 @@ async def test_capture_for_a_past_change_recorded_later(hass, freezer, add_devic
     assert rep["start_level"] == 99 and rep["start_level_pending_until"] is None
 
 
+async def test_editing_the_time_moves_the_capture_window(hass, freezer, add_device, setup_integration) -> None:
+    dev = add_device("Door", "percent", 3)
+    entry = await setup_integration()
+    freezer.tick(timedelta(hours=3))  # the old battery's reading stays before the moved time
+    await _press(hass, dev.device_id)
+    rep = _last(entry, dev.device_id)
+    assert rep["start_level_pending_until"] is not None
+
+    # moved 2 h back: still within 24 h, so the window now ends 24 h after the new time
+    new_ts = dt_util.utcnow() - timedelta(hours=2)
+    await hass.services.async_call(
+        DOMAIN, "update_replacement",
+        {"device_id": dev.device_id, "replacement_id": rep["id"], "timestamp": new_ts.isoformat()},
+        blocking=True,
+    )
+    until = dt_util.parse_datetime(_last(entry, dev.device_id)["start_level_pending_until"])
+    assert until == dt_util.as_utc(new_ts) + timedelta(hours=24)
+
+    # moved a week back: no longer a fresh battery, so no more reading
+    await hass.services.async_call(
+        DOMAIN, "update_replacement",
+        {"device_id": dev.device_id, "replacement_id": rep["id"],
+         "timestamp": (dt_util.utcnow() - timedelta(days=7)).isoformat()},
+        blocking=True,
+    )
+    assert _last(entry, dev.device_id)["start_level_pending_until"] is None
+    hass.states.async_set(dev.entity_id, "100", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    assert _last(entry, dev.device_id)["start_level"] is None
+
+
 async def test_past_change_is_not_measured(hass, add_device, setup_integration) -> None:
     dev = add_device("Door", "percent", 80)
     entry = await setup_integration()

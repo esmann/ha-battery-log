@@ -7,6 +7,8 @@
   newest one by date (which could be a future-dated entry).
 - Fix: the starting level is read for the battery change it belongs to, also
   when the history holds a newer (e.g. future-dated) entry.
+- Fix: changing the time of a battery change whose starting level is still
+  being read moves the 24 h reading window with it (or ends it).
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new
