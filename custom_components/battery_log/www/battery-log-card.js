@@ -388,6 +388,7 @@ class BatteryLogCard extends HTMLElement {
         <label>When<input type="datetime-local" id="rec-ts"></label>
         <label>Brand<input type="text" id="rec-brand" list="brand-list" autocomplete="off" placeholder="e.g. Panasonic"></label>
         <label>Starting level %<input type="number" id="rec-start" min="0" max="100" step="1"></label>
+        ${d.kind === "voltage" ? `<label>Starting voltage V<input type="number" id="rec-start-v" min="0" max="100" step="0.01"></label>` : ""}
         <label>Note<input type="text" id="rec-note" placeholder="Optional"></label>
       </div>
       <div class="hint" id="rec-hint"></div>
@@ -434,12 +435,13 @@ class BatteryLogCard extends HTMLElement {
     const dlg = this.shadowRoot.getElementById("dlg");
     const $ = (sel) => dlg.querySelector(sel);
     const ts = toLocalInput();
-    this._form = { editId: null, ts, start: "" };
+    this._form = { editId: null, ts, start: "", startV: "" };
     $("#rec-title").textContent = "Record a battery change";
     $("#rec-ts").value = ts;
     $("#rec-brand").value = (d.battery_type && this._data.last_brand_by_type?.[d.battery_type]) || d.last_brand || "";
     $("#rec-start").value = "";
     $("#rec-start").placeholder = d.kind === "binary" ? "e.g. 100" : "auto from sensor";
+    if ($("#rec-start-v")) Object.assign($("#rec-start-v"), { value: "", placeholder: "auto from sensor" });
     $("#rec-note").value = "";
     $("#rec-hint").textContent = d.kind === "binary"
       ? "This device only reports low/OK: type the starting level if you know it."
@@ -453,12 +455,14 @@ class BatteryLogCard extends HTMLElement {
     const $ = (sel) => dlg.querySelector(sel);
     const ts = toLocalInput(new Date(r.ts));
     const start = r.start_level != null ? String(Math.round(r.start_level * 100) / 100) : "";
-    this._form = { editId: r.id, ts, start };
+    const startV = r.start_voltage != null ? String(Math.round(r.start_voltage * 100) / 100) : "";
+    this._form = { editId: r.id, ts, start, startV };
     $("#rec-title").textContent = `Edit battery change from ${fmtDate(r.ts, this._lang, true)}`;
     $("#rec-ts").value = ts;
     $("#rec-brand").value = r.brand || "";
     $("#rec-start").value = start;
     $("#rec-start").placeholder = "";
+    if ($("#rec-start-v")) Object.assign($("#rec-start-v"), { value: startV, placeholder: "" });
     $("#rec-note").value = r.note || "";
     const pending = r.start_level_pending_until && new Date(r.start_level_pending_until) > new Date();
     $("#rec-hint").textContent = pending
@@ -506,9 +510,14 @@ class BatteryLogCard extends HTMLElement {
     const brand = $("#rec-brand").value.trim();
     const start = $("#rec-start").value.trim();
     const note = $("#rec-note").value.trim();
+    const startV = $("#rec-start-v")?.value.trim() ?? f.startV;
     if (!ts || !d) return;
     if (start !== "" && !(Number(start) >= 0 && Number(start) <= 100)) {
       this._toast("Starting level must be between 0 and 100 %");
+      return;
+    }
+    if (startV !== "" && !(Number(startV) >= 0 && Number(startV) <= 100)) {
+      this._toast("Starting voltage must be between 0 and 100 V");
       return;
     }
     // An untouched time means "now" (the form may have been open a while)
@@ -517,6 +526,7 @@ class BatteryLogCard extends HTMLElement {
     if (f.editId) {
       Object.assign(data, { replacement_id: f.editId, brand: brand || null, note: note || null });
       if (start !== f.start) data.start_level = start === "" ? null : Number(start);
+      if (startV !== f.startV) data.start_voltage = startV === "" ? null : Number(startV);
       await this._call("update_replacement", data);
       this._resetRecordForm(d);
       this._toast("Battery change updated");
@@ -525,6 +535,7 @@ class BatteryLogCard extends HTMLElement {
     if (brand) data.brand = brand;
     if (note) data.note = note;
     if (start !== "") data.start_level = Number(start);
+    if (startV !== "") data.start_voltage = Number(startV);
     const res = await this._call("record_replacement", data, true);
     if (this._quick) dlg.close();
     else this._resetRecordForm(d);

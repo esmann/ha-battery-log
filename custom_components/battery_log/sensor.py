@@ -59,6 +59,7 @@ class LastReplacedSensor(BatteryLogDeviceEntity, SensorEntity):
             "battery_type_source": v["battery_type_source"],
             "last_brand": v["last_brand"],
             "last_start_level": v["last_start_level"],
+            "last_start_voltage": v["last_start_voltage"],
         }
 
 

@@ -498,6 +498,7 @@ class BatteryLogManager:
             "next_predicted": next_predicted.isoformat() if next_predicted else None,
             "last_brand": history[-1]["brand"] if history else None,
             "last_start_level": history[-1]["start_level"] if history else None,
+            "last_start_voltage": history[-1]["start_voltage"] if history else None,
             "replacements": history,
         }
 
@@ -671,6 +672,7 @@ class BatteryLogManager:
         note: str | None = None,
         brand: str | None = None,
         start_level: float | None = None,
+        start_voltage: float | None = None,
     ) -> dict[str, Any]:
         self._require(device_id)
         ts = ts or dt_util.utcnow()
@@ -680,8 +682,9 @@ class BatteryLogManager:
             # copy what the device takes now, so stats per type stay right later
             fields["battery_type"] = view["battery_type"]
             fields["battery_qty"] = view["battery_qty"]
-        if start_level is not None:
+        if start_level is not None or start_voltage is not None:
             fields["start_level"] = start_level
+            fields["start_voltage"] = start_voltage
             fields["start_level_source"] = START_MANUAL
         elif (until := self._pending_until(view, ts)) is not None:
             fields["start_level_pending_until"] = until
@@ -697,6 +700,7 @@ class BatteryLogManager:
                 "brand": entry["brand"],
                 "battery_type": entry["battery_type"],
                 "start_level": entry["start_level"],
+                "start_voltage": entry["start_voltage"],
             },
         )
         self._dismiss_migration_offer(device_id)
@@ -716,14 +720,18 @@ class BatteryLogManager:
             fields["brand"] = clean_brand(values["brand"])
         if "battery_type" in values:
             fields["battery_type"] = values["battery_type"] or None
-        if "start_level" in values:
-            level = values["start_level"]
-            fields["start_level"] = level
-            fields["start_level_source"] = START_MANUAL if level is not None else None
-            fields["start_level_pending_until"] = None  # a typed value stops auto capture
-        ts = values.get("timestamp")
         current = self.store.get_replacement(device_id, replacement_id)
-        if ts is not None and "start_level" not in values and current and current["start_level_pending_until"]:
+        typed = {k: values[k] for k in ("start_level", "start_voltage") if k in values}
+        if typed and current is not None:
+            fields.update(typed)
+            fields["start_level_pending_until"] = None  # a typed value stops auto capture
+            after = {k: typed.get(k, current[k]) for k in ("start_level", "start_voltage")}
+            if any(v is not None for v in typed.values()):
+                fields["start_level_source"] = START_MANUAL
+            elif all(v is None for v in after.values()):
+                fields["start_level_source"] = None
+        ts = values.get("timestamp")
+        if ts is not None and not typed and current and current["start_level_pending_until"]:
             # still being read: move the window with the change (or close it if it has passed)
             fields["start_level_pending_until"] = self._pending_until(self.view(device_id), ts)
         entry = self.store.update_replacement(device_id, replacement_id, ts, **fields)

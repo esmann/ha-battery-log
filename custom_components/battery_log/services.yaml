@@ -18,6 +18,10 @@ record_replacement:
       required: false
       selector:
         number: {min: 0, max: 100, unit_of_measurement: "%", mode: box}
+    start_voltage:
+      required: false
+      selector:
+        number: {min: 0, max: 100, step: 0.01, unit_of_measurement: V, mode: box}
     note:
       required: false
       selector:
@@ -49,6 +53,10 @@ update_replacement:
       required: false
       selector:
         number: {min: 0, max: 100, unit_of_measurement: "%", mode: box}
+    start_voltage:
+      required: false
+      selector:
+        number: {min: 0, max: 100, step: 0.01, unit_of_measurement: V, mode: box}
     note:
       required: false
       selector:

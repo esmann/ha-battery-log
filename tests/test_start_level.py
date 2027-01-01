@@ -177,6 +177,33 @@ async def test_editing_the_time_moves_the_capture_window(hass, freezer, add_devi
     assert _last(entry, dev.device_id)["start_level"] is None
 
 
+async def test_voltage_can_be_typed_and_is_exposed(hass, add_device, setup_integration) -> None:
+    dev = add_device("Remote", "voltage", 2.2)
+    entry = await setup_integration()
+    events = async_capture_events(hass, EVENT_REPLACED)
+    await hass.services.async_call(
+        DOMAIN, "record_replacement", {"device_id": dev.device_id, "start_voltage": 3.1}, blocking=True,
+    )
+    rep = _last(entry, dev.device_id)
+    assert (rep["start_voltage"], rep["start_level_source"]) == (3.1, "manual")
+    assert rep["start_level_pending_until"] is None
+    assert events[-1].data["start_voltage"] == 3.1
+    sensor = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{dev.device_id}_battery_last_replaced")
+    assert hass.states.get(sensor).attributes["last_start_voltage"] == 3.1
+
+    await hass.services.async_call(
+        DOMAIN, "update_replacement",
+        {"device_id": dev.device_id, "replacement_id": rep["id"], "start_voltage": 3.0}, blocking=True,
+    )
+    assert _last(entry, dev.device_id)["start_voltage"] == 3.0
+    await hass.services.async_call(
+        DOMAIN, "update_replacement",
+        {"device_id": dev.device_id, "replacement_id": rep["id"], "start_voltage": None}, blocking=True,
+    )
+    rep = _last(entry, dev.device_id)
+    assert rep["start_voltage"] is None and rep["start_level_source"] is None
+
+
 async def test_past_change_is_not_measured(hass, add_device, setup_integration) -> None:
     dev = add_device("Door", "percent", 80)
     entry = await setup_integration()

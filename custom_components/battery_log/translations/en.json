@@ -73,6 +73,7 @@
         "timestamp": {"name": "When", "description": "Defaults to now. Naive times are local."},
         "brand": {"name": "Brand", "description": "Brand of the new battery, e.g. Panasonic."},
         "start_level": {"name": "Starting level", "description": "Battery % right after the change. Leave out to read it from the device's sensor during the next 24 hours."},
+        "start_voltage": {"name": "Starting voltage", "description": "Battery voltage right after the change (voltage sensors). Leave out to read it from the device's sensor during the next 24 hours."},
         "note": {"name": "Note", "description": "Optional note."}
       }
     },
@@ -86,6 +87,7 @@
         "brand": {"name": "Brand", "description": "Brand of the battery."},
         "battery_type": {"name": "Battery type", "description": "Battery type used in this change, e.g. CR2032."},
         "start_level": {"name": "Starting level", "description": "Battery % right after the change. Setting it stops reading it from the sensor."},
+        "start_voltage": {"name": "Starting voltage", "description": "Battery voltage right after the change. Setting it stops reading it from the sensor."},
         "note": {"name": "Note", "description": "Optional note."}
       }
     },

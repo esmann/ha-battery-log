@@ -9,6 +9,10 @@
   when the history holds a newer (e.g. future-dated) entry.
 - Fix: changing the time of a battery change whose starting level is still
   being read moves the 24 h reading window with it (or ends it).
+- The starting voltage (voltage sensors) can be typed in on the card and with
+  the new `start_voltage` field of `record_replacement` / `update_replacement`.
+  It is also in the `battery_log_replaced` event and in the new
+  `last_start_voltage` attribute of the last-replaced sensor.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new
