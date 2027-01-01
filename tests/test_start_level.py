@@ -291,12 +291,20 @@ async def test_update_replacement(hass, add_device, setup_integration) -> None:
 async def test_brand_list_merges_spellings(hass, add_device, setup_integration) -> None:
     dev = add_device("Door")
     entry = await setup_integration()
-    for brand in ("varta", "Varta", "Varta", "ikea", "  "):
+    for day, brand in enumerate(("Varta", "Varta", "varta", "ikea", "  "), start=1):
         await hass.services.async_call(
-            DOMAIN, "record_replacement", {"device_id": dev.device_id, "brand": brand}, blocking=True,
+            DOMAIN, "record_replacement",
+            {"device_id": dev.device_id, "brand": brand, "timestamp": f"2026-01-0{day} 10:00"}, blocking=True,
         )
-    assert manager(entry).store.brands() == ["ikea", "Varta"]
+    # the latest spelling wins, even over a more used one
+    assert manager(entry).store.brands() == ["ikea", "varta"]
     assert _last(entry, dev.device_id)["brand"] is None  # blank = no brand
+
+    await hass.services.async_call(
+        DOMAIN, "record_replacement",
+        {"device_id": dev.device_id, "brand": "VARTA", "timestamp": "2025-12-01 10:00"}, blocking=True,
+    )
+    assert manager(entry).store.brands() == ["ikea", "varta"]  # an older entry does not
 
 
 async def test_old_entries_get_the_new_fields(hass, hass_storage, add_device, setup_integration) -> None:

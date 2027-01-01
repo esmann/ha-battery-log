@@ -16,6 +16,8 @@
 - New event `battery_log_replacement_updated` when a battery change is edited,
   with a `changed` list. Both events now also carry `replacement_id` and
   `start_level_source`.
+- The brand list spells each brand as in its most recent battery change, so
+  fixing a spelling takes effect right away.
 
 ## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new

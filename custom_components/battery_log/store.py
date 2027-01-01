@@ -138,15 +138,19 @@ class BatteryLogStore:
         return entry
 
     def brands(self) -> list[str]:
-        """Every brand used so far, one spelling per brand (the most used), A–Z."""
-        counts: dict[str, dict[str, int]] = {}
+        """Every brand used so far, A–Z, case variants merged into one.
+
+        Each brand is spelled as in its most recent change, so a corrected spelling
+        takes over at once and matches the brand the card suggests (last_brand).
+        """
+        latest: dict[str, tuple[str, str]] = {}  # casefolded -> (ts, spelling)
         for rec in self.devices.values():
             for rep in rec["replacements"]:
                 if brand := rep.get("brand"):
-                    spellings = counts.setdefault(brand.casefold(), {})
-                    spellings[brand] = spellings.get(brand, 0) + 1
-        names = [max(s, key=lambda b: (s[b], b)) for s in counts.values()]
-        return sorted(names, key=str.casefold)
+                    key = brand.casefold()
+                    if key not in latest or rep["ts"] >= latest[key][0]:
+                        latest[key] = (rep["ts"], brand)
+        return sorted((b for _ts, b in latest.values()), key=str.casefold)
 
     def last_brand_by_type(self) -> dict[str, str]:
         """Battery type -> brand of the most recent change with that type."""
