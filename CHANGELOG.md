@@ -9,6 +9,8 @@
   ready for statistics per brand and type. Existing history is kept as it is.
 - Edit a battery change from the card (✎) or with the new
   `battery_log.update_replacement` action.
+
+## 0.2.0 — 2026-12-19
 - Card: new "Unknown" list for batteries without a known level (the "?" icon):
   state unknown or missing, unavailable but not dead yet, or a voltage sensor
   without a voltage range. Toggle with `show_unknown`.
