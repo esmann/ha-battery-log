@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.3.0 — 2027-01-01
 - Battery changes record the battery **brand** and the **starting level** (the
   battery % right after the change). The card's Replaced button opens a short
   form with a list of brands used before. The starting level is read from the
