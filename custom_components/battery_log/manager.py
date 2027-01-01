@@ -591,7 +591,13 @@ class BatteryLogManager:
     def _offer_migration_for_new(self, device_id: str) -> None:
         """A newly tracked device appeared: is there history it could inherit?"""
         rec = self.store.get(device_id)
-        if rec is None or rec["replacements"] or rec["migration_dismissed"]:
+        if (
+            rec is None
+            or rec["replacements"]
+            or rec["migration_dismissed"]
+            or rec["ignored"]
+            or device_id not in self.devices
+        ):
             return
         td = self.devices[device_id]
         if td.ieee:
@@ -614,6 +620,7 @@ class BatteryLogManager:
                 and rec is not None
                 and not rec["replacements"]
                 and not rec["migration_dismissed"]
+                and not rec["ignored"]
             ):
                 self._create_migration_issue(orphan_id, device_id)
 
@@ -779,6 +786,11 @@ class BatteryLogManager:
         """Ignored devices stay tracked but leave the lists, totals and Repairs."""
         self._require(device_id)
         self.store.set_ignored(device_id, ignored)
+        if ignored:
+            # withdraw a pending history-migration offer (not dismissed: unignoring restores it)
+            self._delete_issue(f"migrate_{device_id}")
+        else:
+            self._offer_migration_for_new(device_id)
         self.notify(device_id)
 
     @callback

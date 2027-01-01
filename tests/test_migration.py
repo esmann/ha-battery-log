@@ -127,3 +127,38 @@ async def test_migrate_to_itself_is_rejected(hass, add_device, setup_integration
     with pytest.raises(ValueError):
         entry.runtime_data.store.migrate(dev.device_id, dev.device_id, replace=True)
     assert view(entry, dev.device_id)["replacement_count"] == 1
+
+
+async def _ignore(hass, device_id, ignored=True) -> None:
+    await hass.services.async_call(
+        DOMAIN, "set_ignored", {"device_id": device_id, "ignored": ignored}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_ignoring_withdraws_and_unignoring_restores_the_offer(
+    hass, freezer, add_device, setup_integration
+) -> None:
+    _entry, _old, new = await _repaired(hass, freezer, add_device, setup_integration)
+    issues = ir.async_get(hass)
+    issue_id = f"migrate_{new.device_id}"
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+
+    await _ignore(hass, new.device_id)
+    assert issues.async_get_issue(DOMAIN, issue_id) is None
+    await _ignore(hass, new.device_id, False)
+    assert issues.async_get_issue(DOMAIN, issue_id) is not None
+
+
+async def test_no_offer_for_an_ignored_successor(hass, freezer, add_device, setup_integration) -> None:
+    """The successor is already there (and ignored) when the old device disappears."""
+    old = add_device("Kitchen door", identifiers={("zha", "00:15:8d:00:01:a2:b3:c6")})
+    await setup_integration()
+    await hass.services.async_call(DOMAIN, "record_replacement", {"device_id": old.device_id}, blocking=True)
+    new = add_device("Kitchen door z2m", identifiers={("mqtt", "zigbee2mqtt_0x00158d0001a2b3c6")})
+    await _settle(hass, freezer)
+    await _ignore(hass, new.device_id)
+
+    dr.async_get(hass).async_remove_device(old.device_id)
+    await _settle(hass, freezer)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, f"migrate_{new.device_id}") is None
