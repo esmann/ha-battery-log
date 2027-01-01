@@ -47,16 +47,16 @@ function toLocalInput(d = new Date()) {
 }
 
 /* "start 98 %" / "start 3.05 V" / "reading start level…" for one history entry. */
-function startText(r, newest) {
+function startText(r) {
   if (r.start_level != null) return `start ${Math.round(r.start_level)} %`;
   if (r.start_voltage != null) return `start ${r.start_voltage.toFixed(2)} V`;
   const until = r.start_level_pending_until;
-  if (newest && until && new Date(until) > new Date()) return "reading start level…";
+  if (until && new Date(until) > new Date()) return "reading start level…";
   return "";
 }
 
-function entryDetails(r, newest) {
-  return [r.brand, startText(r, newest), r.note].filter(Boolean).map(esc).join(" · ");
+function entryDetails(r) {
+  return [r.brand, startText(r), r.note].filter(Boolean).map(esc).join(" · ");
 }
 
 function levelColor(v) {
@@ -296,7 +296,7 @@ class BatteryLogCard extends HTMLElement {
     const hist = [...(d.replacements || [])].reverse();
     const tip = hist.length
       ? `<div class="tip"><b>Battery changes</b>${hist.map((r, i) => {
-          const details = entryDetails(r, i === 0);
+          const details = entryDetails(r);
           return `<div>${esc(fmtDate(r.ts, lang, true))}${details ? ` · ${details}` : ""}</div>`;
         }).join("")}</div>`
       : `<div class="tip">No battery changes recorded yet.</div>`;
@@ -489,7 +489,7 @@ class BatteryLogCard extends HTMLElement {
       ${hist.length ? `<ul class="hist">${hist.map((r, i) => {
         const prev = hist[i + 1];
         const gap = prev ? (new Date(r.ts) - new Date(prev.ts)) / DAY : null;
-        const details = entryDetails(r, i === 0);
+        const details = entryDetails(r);
         return `<li><span>${esc(fmtDate(r.ts, lang, true))}</span>
           <span class="muted small">${gap != null ? `+${esc(fmtInterval(gap))}` : ""} ${esc(r.source)}${details ? ` · ${details}` : ""}</span>
           <button class="icon" title="Edit" data-edit="${esc(r.id)}">✎</button>

@@ -353,27 +353,46 @@ class BatteryLogManager:
         self.notify(device_id)
 
     def _capture_start(self, device_id: str) -> None:
-        """Record the new battery's starting level from the sensor (see START_WINDOW)."""
-        entry = self.store.latest_replacement(device_id)
-        if entry is None or not (until := entry.get("start_level_pending_until")):
+        """Record the new battery's starting level from the sensor (see START_WINDOW).
+
+        Every pending entry is handled on its own: expired windows are closed, and the
+        current reading goes to the entry of the battery that was in the device when
+        the reading came in, i.e. the newest change at or before it (allowing for
+        START_LOOKBACK). That is not necessarily the newest entry overall: history may
+        hold a future-dated change, or a past change recorded after a newer one.
+        """
+        rec = self.store.get(device_id)
+        if rec is None:
             return
-        if dt_util.utcnow() >= dt_util.parse_datetime(until):
-            entry["start_level_pending_until"] = None  # window closed
-            self.store.save()
+        pending = [r for r in rec["replacements"] if r.get("start_level_pending_until")]
+        if not pending:
             return
+        now = dt_util.utcnow()
+        changed = False
+        for entry in pending:
+            if now >= dt_util.parse_datetime(entry["start_level_pending_until"]):
+                entry["start_level_pending_until"] = None  # window closed
+                changed = True
+
         td = self.devices.get(device_id)
         state = self.hass.states.get(td.primary_entity) if td else None
-        replaced_at = dt_util.parse_datetime(entry["ts"])
-        if state is None or state.last_changed < replaced_at - START_LOOKBACK:
-            return  # still the old battery's reading
-        view = self.view(device_id)
-        changed = False
-        for field_name, value in (("start_level", view["level"]), ("start_voltage", view["voltage"])):
-            if value is not None and (entry[field_name] is None or value > entry[field_name]):
-                entry[field_name] = round(value, 2)
+        target: dict[str, Any] | None = None
+        if state is not None:
+            seen = state.last_changed + START_LOOKBACK
+            for entry in rec["replacements"]:  # sorted by ts
+                if dt_util.parse_datetime(entry["ts"]) <= seen:
+                    target = entry
+        if target is not None and target.get("start_level_pending_until"):
+            view = self.view(device_id)
+            captured = False
+            for field_name, value in (("start_level", view["level"]), ("start_voltage", view["voltage"])):
+                if value is not None and (target[field_name] is None or value > target[field_name]):
+                    target[field_name] = round(value, 2)
+                    captured = True
+            if captured:
+                target["start_level_source"] = START_AUTO
                 changed = True
         if changed:
-            entry["start_level_source"] = START_AUTO
             self.store.save()
 
     # --------------------------------------------------------------- evaluation

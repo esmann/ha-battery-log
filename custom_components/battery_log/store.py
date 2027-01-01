@@ -137,10 +137,6 @@ class BatteryLogStore:
         self.save()
         return entry
 
-    def latest_replacement(self, device_id: str) -> dict[str, Any] | None:
-        rec = self.get(device_id)
-        return rec["replacements"][-1] if rec and rec["replacements"] else None
-
     def brands(self) -> list[str]:
         """Every brand used so far, one spelling per brand (the most used), A–Z."""
         counts: dict[str, dict[str, int]] = {}

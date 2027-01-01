@@ -8,6 +8,7 @@ from pytest_homeassistant.common import async_capture_events
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from custom_components.battery_log.const import DOMAIN, EVENT_REPLACED, STORAGE_KEY, STORAGE_VERSION
 
@@ -104,6 +105,45 @@ async def test_voltage_start(hass, add_device, setup_integration) -> None:
     rep = _last(entry, dev.device_id)
     assert rep["start_voltage"] == 3.05
     assert rep["start_level"] is None  # no voltage range set, so no %
+
+
+async def test_capture_skips_a_future_dated_newer_entry(hass, freezer, add_device, setup_integration) -> None:
+    """A reading goes to the change that is pending for it, not to the newest entry."""
+    dev = add_device("Door", "percent", 3)
+    entry = await setup_integration()
+    freezer.tick(timedelta(hours=1))
+    future = (dt_util.utcnow() + timedelta(days=2)).isoformat()
+    await hass.services.async_call(
+        DOMAIN, "record_replacement", {"device_id": dev.device_id, "timestamp": future, "note": "future"},
+        blocking=True,
+    )
+    await _press(hass, dev.device_id)
+
+    hass.states.async_set(dev.entity_id, "97", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    now_rep, future_rep = view(entry, dev.device_id)["replacements"]
+    assert future_rep["note"] == "future" and future_rep["start_level"] is None
+    assert (now_rep["start_level"], now_rep["start_level_source"]) == (97, "auto")
+
+
+async def test_capture_for_a_past_change_recorded_later(hass, freezer, add_device, setup_integration) -> None:
+    """A change recorded 2 h in the past still captures, and closes on its own window."""
+    dev = add_device("Door", "percent", 3)
+    entry = await setup_integration()
+    freezer.tick(timedelta(hours=3))
+    past = (dt_util.utcnow() - timedelta(hours=2)).isoformat()
+    await hass.services.async_call(
+        DOMAIN, "record_replacement", {"device_id": dev.device_id, "timestamp": past}, blocking=True,
+    )
+    hass.states.async_set(dev.entity_id, "99", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    assert _last(entry, dev.device_id)["start_level"] == 99
+
+    freezer.tick(timedelta(hours=22, minutes=1))  # 24 h after the change, not after recording it
+    hass.states.async_set(dev.entity_id, "100", {"device_class": "battery", "unit_of_measurement": "%"})
+    await hass.async_block_till_done()
+    rep = _last(entry, dev.device_id)
+    assert rep["start_level"] == 99 and rep["start_level_pending_until"] is None
 
 
 async def test_past_change_is_not_measured(hass, add_device, setup_integration) -> None:
