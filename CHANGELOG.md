@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.4.0 — 2027-01-01
 - Ignore a device from the card's device dialog or with the new
   `battery_log.set_ignored` action. An ignored device stays tracked, but it is
   left out of the dead/low lists and sensors, the shopping list and Repairs. The
