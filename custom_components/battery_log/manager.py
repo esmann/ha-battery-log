@@ -43,6 +43,10 @@ from .const import (
     SIGNAL_NEW_DEVICE,
     SIGNAL_REMOVED_DEVICE,
     SIGNAL_UPDATE,
+    START_AUTO,
+    START_LOOKBACK,
+    START_MANUAL,
+    START_WINDOW,
     signal_device,
 )
 from .library import BatteryLibrary, Suggestion
@@ -68,6 +72,13 @@ def normalize_ieee(pairs: list[tuple[str, str]] | list[list[str]]) -> str | None
         if m := _IEEE_HEX.match(val):
             return m.group(1)
     return None
+
+
+def clean_brand(value: str | None) -> str | None:
+    """Trim and collapse whitespace; empty means no brand."""
+    if not value:
+        return None
+    return " ".join(value.split()) or None
 
 
 @dataclass
@@ -338,7 +349,32 @@ class BatteryLogManager:
         if device_id is None:
             return
         self._schedule_dead_timer(device_id)
+        self._capture_start(device_id)
         self.notify(device_id)
+
+    def _capture_start(self, device_id: str) -> None:
+        """Record the new battery's starting level from the sensor (see START_WINDOW)."""
+        entry = self.store.latest_replacement(device_id)
+        if entry is None or not (until := entry.get("start_level_pending_until")):
+            return
+        if dt_util.utcnow() >= dt_util.parse_datetime(until):
+            entry["start_level_pending_until"] = None  # window closed
+            self.store.save()
+            return
+        td = self.devices.get(device_id)
+        state = self.hass.states.get(td.primary_entity) if td else None
+        replaced_at = dt_util.parse_datetime(entry["ts"])
+        if state is None or state.last_changed < replaced_at - START_LOOKBACK:
+            return  # still the old battery's reading
+        view = self.view(device_id)
+        changed = False
+        for field_name, value in (("start_level", view["level"]), ("start_voltage", view["voltage"])):
+            if value is not None and (entry[field_name] is None or value > entry[field_name]):
+                entry[field_name] = round(value, 2)
+                changed = True
+        if changed:
+            entry["start_level_source"] = START_AUTO
+            self.store.save()
 
     # --------------------------------------------------------------- evaluation
 
@@ -440,6 +476,8 @@ class BatteryLogManager:
             "replacement_count": len(stamps),
             "avg_interval_days": avg_days,
             "next_predicted": next_predicted.isoformat() if next_predicted else None,
+            "last_brand": history[-1]["brand"] if history else None,
+            "last_start_level": history[-1]["start_level"] if history else None,
             "replacements": history,
         }
 
@@ -595,16 +633,68 @@ class BatteryLogManager:
 
     @callback
     def record_replacement(
-        self, device_id: str, ts: datetime | None, source: str, note: str | None = None
+        self,
+        device_id: str,
+        ts: datetime | None,
+        source: str,
+        note: str | None = None,
+        brand: str | None = None,
+        start_level: float | None = None,
     ) -> dict[str, Any]:
         self._require(device_id)
-        entry = self.store.add_replacement(device_id, ts or dt_util.utcnow(), source, note)
+        ts = ts or dt_util.utcnow()
+        fields: dict[str, Any] = {"note": note or None, "brand": clean_brand(brand)}
+        view = self.view(device_id)
+        if view is not None:
+            # copy what the device takes now, so stats per type stay right later
+            fields["battery_type"] = view["battery_type"]
+            fields["battery_qty"] = view["battery_qty"]
+        if start_level is not None:
+            fields["start_level"] = start_level
+            fields["start_level_source"] = START_MANUAL
+        elif view is not None and view["kind"] != KIND_BINARY and dt_util.utcnow() < ts + START_WINDOW:
+            fields["start_level_pending_until"] = (dt_util.as_utc(ts) + START_WINDOW).isoformat()
+        entry = self.store.add_replacement(device_id, ts, source, **fields)
+        self._capture_start(device_id)  # the device may already have reported
         self.hass.bus.async_fire(
             EVENT_REPLACED,
-            {"device_id": device_id, "ts": entry["ts"], "source": source, "note": note},
+            {
+                "device_id": device_id,
+                "ts": entry["ts"],
+                "source": source,
+                "note": entry["note"],
+                "brand": entry["brand"],
+                "battery_type": entry["battery_type"],
+                "start_level": entry["start_level"],
+            },
         )
         self._dismiss_migration_offer(device_id)
         self.notify(device_id)
+        return entry
+
+    @callback
+    def update_replacement(
+        self, device_id: str, replacement_id: str, values: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Change an entry. Only keys present in values change; None clears."""
+        self._require(device_id)
+        fields: dict[str, Any] = {}
+        if "note" in values:
+            fields["note"] = values["note"] or None
+        if "brand" in values:
+            fields["brand"] = clean_brand(values["brand"])
+        if "battery_type" in values:
+            fields["battery_type"] = values["battery_type"] or None
+        if "start_level" in values:
+            level = values["start_level"]
+            fields["start_level"] = level
+            fields["start_level_source"] = START_MANUAL if level is not None else None
+            fields["start_level_pending_until"] = None  # a typed value stops auto capture
+        entry = self.store.update_replacement(
+            device_id, replacement_id, values.get("timestamp"), **fields
+        )
+        if entry is not None:
+            self.notify(device_id)
         return entry
 
     @callback

@@ -13,6 +13,25 @@ from homeassistant.util import dt as dt_util
 from .const import DEVICE_CONFIG_KEYS, SOURCE_MIGRATED, STORAGE_KEY, STORAGE_VERSION
 
 
+# Fields of one replacement entry. Older entries get None on load.
+#   brand / battery_type / battery_qty: what went in (type and qty are copied from
+#     the device at the time, so later setting changes don't rewrite history)
+#   start_level: battery % right after the change; start_voltage: volts (voltage sensors)
+#   start_level_source: "auto" (read from the sensor) | "manual"
+#   start_level_pending_until: while set and in the future, new sensor readings
+#     may still raise start_level (see BatteryLogManager._capture_start)
+REPLACEMENT_DEFAULTS: dict[str, Any] = {
+    "note": None,
+    "brand": None,
+    "battery_type": None,
+    "battery_qty": None,
+    "start_level": None,
+    "start_voltage": None,
+    "start_level_source": None,
+    "start_level_pending_until": None,
+}
+
+
 def _empty_record() -> dict[str, Any]:
     return {
         "name_snapshot": None,
@@ -43,6 +62,9 @@ class BatteryLogStore:
                 rec.setdefault(key, value)
             for key in DEVICE_CONFIG_KEYS:
                 rec["config"].setdefault(key, None)
+            for rep in rec["replacements"]:
+                for key, value in REPLACEMENT_DEFAULTS.items():
+                    rep.setdefault(key, value)
 
     async def async_flush(self) -> None:
         """Write now instead of waiting for the delayed save (used on unload)."""
@@ -80,19 +102,64 @@ class BatteryLogStore:
     # ----- replacements --------------------------------------------------
 
     def add_replacement(
-        self, device_id: str, ts: datetime, source: str, note: str | None = None
+        self, device_id: str, ts: datetime, source: str, **fields: Any
     ) -> dict[str, Any]:
         rec, _ = self.ensure(device_id)
         entry = {
             "id": uuid.uuid4().hex,
             "ts": dt_util.as_utc(ts).isoformat(),
             "source": source,
-            "note": note,
+            **REPLACEMENT_DEFAULTS,
         }
+        entry.update((k, v) for k, v in fields.items() if k in REPLACEMENT_DEFAULTS)
         rec["replacements"].append(entry)
         rec["replacements"].sort(key=lambda r: r["ts"])
         self.save()
         return entry
+
+    def get_replacement(self, device_id: str, replacement_id: str) -> dict[str, Any] | None:
+        rec = self.get(device_id)
+        if rec is None:
+            return None
+        return next((r for r in rec["replacements"] if r["id"] == replacement_id), None)
+
+    def update_replacement(
+        self, device_id: str, replacement_id: str, ts: datetime | None = None, **fields: Any
+    ) -> dict[str, Any] | None:
+        entry = self.get_replacement(device_id, replacement_id)
+        if entry is None:
+            return None
+        if ts is not None:
+            entry["ts"] = dt_util.as_utc(ts).isoformat()
+            self.devices[device_id]["replacements"].sort(key=lambda r: r["ts"])
+        entry.update((k, v) for k, v in fields.items() if k in REPLACEMENT_DEFAULTS)
+        self.save()
+        return entry
+
+    def latest_replacement(self, device_id: str) -> dict[str, Any] | None:
+        rec = self.get(device_id)
+        return rec["replacements"][-1] if rec and rec["replacements"] else None
+
+    def brands(self) -> list[str]:
+        """Every brand used so far, one spelling per brand (the most used), A–Z."""
+        counts: dict[str, dict[str, int]] = {}
+        for rec in self.devices.values():
+            for rep in rec["replacements"]:
+                if brand := rep.get("brand"):
+                    spellings = counts.setdefault(brand.casefold(), {})
+                    spellings[brand] = spellings.get(brand, 0) + 1
+        names = [max(s, key=lambda b: (s[b], b)) for s in counts.values()]
+        return sorted(names, key=str.casefold)
+
+    def last_brand_by_type(self) -> dict[str, str]:
+        """Battery type -> brand of the most recent change with that type."""
+        latest: dict[str, tuple[str, str]] = {}
+        for rec in self.devices.values():
+            for rep in rec["replacements"]:
+                btype, brand = rep.get("battery_type"), rep.get("brand")
+                if btype and brand and (btype not in latest or rep["ts"] > latest[btype][0]):
+                    latest[btype] = (rep["ts"], brand)
+        return {btype: brand for btype, (_ts, brand) in sorted(latest.items())}
 
     def delete_replacement(self, device_id: str, replacement_id: str) -> bool:
         rec = self.get(device_id)

@@ -9,6 +9,46 @@ record_replacement:
       example: "2026-12-01 10:00"
       selector:
         datetime: {}
+    brand:
+      required: false
+      example: Panasonic
+      selector:
+        text: {}
+    start_level:
+      required: false
+      selector:
+        number: {min: 0, max: 100, unit_of_measurement: "%", mode: box}
+    note:
+      required: false
+      selector:
+        text: {}
+
+update_replacement:
+  fields:
+    device_id:
+      required: true
+      selector:
+        device: {}
+    replacement_id:
+      required: true
+      selector:
+        text: {}
+    timestamp:
+      required: false
+      selector:
+        datetime: {}
+    brand:
+      required: false
+      selector:
+        text: {}
+    battery_type:
+      required: false
+      selector:
+        text: {}
+    start_level:
+      required: false
+      selector:
+        number: {min: 0, max: 100, unit_of_measurement: "%", mode: box}
     note:
       required: false
       selector:

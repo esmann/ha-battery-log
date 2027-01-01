@@ -75,10 +75,19 @@ known but one of its separate low-battery sensors (on/off) is on.
 It works best full-width: a view of type *Panel*, or a section spanning all
 columns.
 
-- **Replaced** on a box records a battery change now, with an *Undo* shown for 10 s.
-- Hover over **Changed** to see every change date.
-- Click a box to see the full history, add a past date, delete entries, and set
-  the battery type, quantity, low threshold, dead grace period and voltage range.
+- **Replaced** on a box opens a short form: the battery **brand** (pick one you
+  used before or type a new one; the brand you last used for that battery type
+  is filled in), the **starting level** and a note. Then *Undo* is shown for 10 s.
+- Leave the starting level empty and Battery Log reads it from the device: the
+  highest level it reports from 15 min before the change to 24 h after. Devices
+  that only report low/OK can't be read; type the level if you know it.
+- Hover over **Changed** to see every change date, with brand and starting level.
+- Click a box to see the full history, add a past date, edit (✎) or delete
+  entries, and set the battery type, quantity, low threshold, dead grace period
+  and voltage range.
+
+Each change also keeps the battery type and quantity the device had at the
+time, so the history can later give statistics per brand and battery type.
 
 After updating the integration, hard-refresh the browser (Ctrl+Shift+R) if the
 card looks outdated.
@@ -135,17 +144,20 @@ Per battery device (shown on the device's own page):
 | Entity | |
 |---|---|
 | `button.<device>_battery_replaced` | records a battery change now |
-| `sensor.<device>_battery_last_replaced` | timestamp; attributes `replacement_count`, `avg_interval_days`, `next_predicted`, `battery_type`, `battery_qty`, `battery_type_source` |
+| `sensor.<device>_battery_last_replaced` | timestamp; attributes `replacement_count`, `avg_interval_days`, `next_predicted`, `battery_type`, `battery_qty`, `battery_type_source`, `last_brand`, `last_start_level` |
 | `binary_sensor.<device>_battery_low` | low battery |
 | `binary_sensor.<device>_battery_dead` | dead (unavailable longer than the grace period) |
 
 Summary sensors: `sensor.battery_log_dead`, `sensor.battery_log_low` and
 `sensor.battery_log_shopping_list`. Their device lists are in the attributes.
 
-Event `battery_log_replaced` (`device_id`, `ts`, `source`, `note`).
+Event `battery_log_replaced` (`device_id`, `ts`, `source`, `note`, `brand`,
+`battery_type`, `start_level`).
 
-Actions: `battery_log.record_replacement` (optional past `timestamp`),
-`delete_replacement`, `undo_last`, `set_device_config` and `migrate_history`.
+Actions: `battery_log.record_replacement` (optional past `timestamp`, `brand`,
+`start_level`), `update_replacement` (change the time, brand, battery type,
+starting level or note of one entry), `delete_replacement`, `undo_last`,
+`set_device_config` and `migrate_history`.
 
 ## Zigbee2MQTT and ZHA tips
 

@@ -22,6 +22,8 @@ def _snapshot(hass: HomeAssistant) -> dict[str, Any] | None:
                 "shopping_list": m.shopping_list(),
                 "options": {"low_threshold": m.low_threshold, "dead_grace_min": m.dead_grace},
                 "library": m.library_info(),
+                "brands": m.store.brands(),
+                "last_brand_by_type": m.store.last_brand_by_type(),
             }
     return None
 
